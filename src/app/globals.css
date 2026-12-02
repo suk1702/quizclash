@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --color-ink: #0b1026;
+  --color-panel: #151b3d;
+  --color-panel-2: #1d2552;
+  --color-me: #38bdf8;
+  --color-opp: #f472b6;
+  --color-good: #22c55e;
+  --color-bad: #ef4444;
+  --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+html,
+body {
+  background: var(--color-ink);
+  color: #f8fafc;
+  min-height: 100dvh;
+}
+
+body {
+  background-image:
+    radial-gradient(60rem 40rem at 10% -10%, rgba(124, 58, 237, 0.28), transparent 60%),
+    radial-gradient(50rem 35rem at 110% 10%, rgba(14, 165, 233, 0.22), transparent 60%),
+    radial-gradient(40rem 30rem at 50% 120%, rgba(236, 72, 153, 0.18), transparent 60%);
+  background-attachment: fixed;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid #a78bfa;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

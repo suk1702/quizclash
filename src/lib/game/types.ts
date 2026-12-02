@@ -1,0 +1,38 @@
+export interface Question {
+  id: string;
+  topicId: string;
+  prompt: string;
+  /** Exactly four options. */
+  options: string[];
+  /** Index of the correct option within `options`. */
+  answer: number;
+}
+
+export interface PlayerInfo {
+  /** Per-tab match identity (not the auth user id). */
+  id: string;
+  name: string;
+  /** Level per topic id, used to show the player's title for the match topic. */
+  levels: Record<string, number>;
+  /** Supabase auth user id, when signed in. */
+  uid?: string | null;
+  isBot?: boolean;
+}
+
+export interface Answer {
+  /** Chosen option index, or null for timeout. */
+  choice: number | null;
+  /** Milliseconds from question shown to answer. */
+  ms: number;
+}
+
+export type Role = "host" | "guest";
+
+export const TOTAL_ROUNDS = 7;
+export const QUESTION_MS = 10_000;
+/** Round title card shown before each question starts its timer. */
+export const INTRO_MS = 1_800;
+/** How long the correct answer and both picks stay visible. */
+export const REVEAL_MS = 3_200;
+/** Extra time the host waits for a slow peer's answer before revealing anyway. */
+export const GRACE_MS = 1_500;
