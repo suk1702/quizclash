@@ -7,7 +7,7 @@ import type { ImportedRow } from "../bank.ts";
 const rows: ImportedRow[] = [
   ["otdb-movies-01462d1c","medium","Who did the score to the original Blade Runner?","Vangelis","Kitaro","Yanni","Enya"],
   ["otdb-movies-01b0fd45","easy","What name did Tom Hanks give to his volleyball companion in the film `Cast Away`?","Wilson","Friday","Jones","Billy"],
-  ["otdb-movies-02547805","medium","Who performed the opening theme song for the James Bond 007 movie \"Goldfinger\"?","Shirley Basey","Tom Jones","John Barry","Sheena Easton"],
+  ["otdb-movies-02547805","medium","Who performed the opening theme song for the James Bond 007 movie \"Goldfinger\"?","Shirley Bassey","Tom Jones","John Barry","Sheena Easton"],
   ["otdb-movies-02e4fb9b","medium","Ed Koch, the Mayor of New York in 1984, played himself in which Muppets movie?","The Muppets Take Manhattan","The Great Muppet Caper","The Muppet Christmas Carol","The Muppet Movie"],
   ["otdb-movies-042c72ec","easy","The 1996 film 'Fargo' is primarily set in which US state?","Minnesota","North Dakota","South Dakota","Wisconsin"],
   ["otdb-movies-0462537d","medium","In which movie does Robin Williams' character have to disguise themselves into a woman?","Mrs. Doubtfire","Old Dogs","Jumanji","Awakenings"],

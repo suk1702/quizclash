@@ -81,6 +81,19 @@ const TIME_SENSITIVE =
 const BAD_OPTION = /^(all|none|both|neither) of (the )?(above|these|them)$|^all of the above$|^none of the above$/i;
 const NEEDS_MEDIA = /\b(pictured|this image|this picture|shown here|this logo|this flag|in the image)\b/i;
 
+/** Hand-reviewed questions to leave out (outdated or doubtful), matched by prompt prefix. */
+const EXCLUDE = [
+  "What was the #1 selling game on Steam by revenue in 2016?",
+  "What is the most expensive weapon in Counter-Strike: Global Offensive?",
+];
+/** Hand-reviewed spelling fixes applied to prompts and options. */
+const FIXES: [RegExp, string][] = [
+  [/\bShirley Basey\b/g, "Shirley Bassey"],
+  [/\bMediterranian\b/g, "Mediterranean"],
+  [/\bAntartica\b/g, "Antarctica"],
+];
+const fix = (s: string) => FIXES.reduce((acc, [re, to]) => acc.replace(re, to), s);
+
 function clean(topic: string, raw: RawQuestion[], seenPrompts: Set<string>) {
   const out: [string, Difficulty, string, string, string, string, string][] = [];
   const dropped: Record<string, number> = {};
@@ -90,9 +103,9 @@ function clean(topic: string, raw: RawQuestion[], seenPrompts: Set<string>) {
       drop("not 4 options");
       continue;
     }
-    const prompt = decode(r.question);
-    const correct = decode(r.correct_answer);
-    const wrong = r.incorrect_answers.map(decode);
+    const prompt = fix(decode(r.question));
+    const correct = fix(decode(r.correct_answer));
+    const wrong = r.incorrect_answers.map((w) => fix(decode(w)));
     const options = [correct, ...wrong];
     const difficulty = r.difficulty as Difficulty;
     if (!DIFFICULTIES.includes(difficulty)) drop("bad difficulty");
@@ -101,6 +114,7 @@ function clean(topic: string, raw: RawQuestion[], seenPrompts: Set<string>) {
     else if (new Set(options.map(norm)).size !== 4) drop("duplicate options");
     else if (options.some((o) => BAD_OPTION.test(o))) drop("all/none of the above");
     else if (TIME_SENSITIVE.test(prompt)) drop("time-sensitive");
+    else if (EXCLUDE.some((x) => prompt.startsWith(x))) drop("hand-excluded");
     else if (NEEDS_MEDIA.test(prompt)) drop("needs an image");
     else if (seenPrompts.has(norm(prompt))) drop("duplicate question");
     else {
