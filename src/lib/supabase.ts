@@ -1,8 +1,23 @@
 "use client";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+/**
+ * Accepts the project URL even if it was pasted with a path, e.g. the Data API
+ * endpoint "https://xyz.supabase.co/rest/v1/". Only the origin is used.
+ */
+function projectOrigin(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return undefined;
+  }
+}
+
+const url = projectOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const key =
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
 
 export const isSupabaseConfigured = Boolean(url && key);
 
