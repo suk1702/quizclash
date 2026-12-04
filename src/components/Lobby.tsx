@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { getTopic } from "@/lib/data/topics";
 import type { MatchSession, MatchState } from "@/lib/game/session";
 import { titleForLevel } from "@/lib/game/levels";
-import type { PlayerInfo } from "@/lib/game/types";
+import { DIFFICULTY_LABEL, type PlayerInfo } from "@/lib/game/types";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { Avatar } from "./Avatar";
 
@@ -60,6 +60,10 @@ export function Lobby({ session, s, code }: { session: MatchSession; s: MatchSta
         <div className="text-xs font-black uppercase tracking-widest opacity-70">Topic</div>
         <div className="text-3xl font-black">
           {topic.emoji} {topic.name}
+        </div>
+        <div className="mt-2 inline-block rounded-full bg-ink/80 px-3 py-0.5 text-xs font-black uppercase tracking-wider text-white">
+          {DIFFICULTY_LABEL[s.difficulty]}
+          {s.difficulty === "mixed" && " · easy → hard"}
         </div>
         <div className="mt-1 text-sm font-bold opacity-75">7 rounds · 10s each · final round double points</div>
       </div>

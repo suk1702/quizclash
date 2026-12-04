@@ -1,4 +1,4 @@
-import type { Answer, PlayerInfo, Question, Role } from "./types.ts";
+import type { Answer, MatchDifficulty, PlayerInfo, Question, Role } from "./types.ts";
 
 /** Every message carries the sender's player id in `from`. Optional `to` targets one peer. */
 interface Base {
@@ -9,9 +9,11 @@ interface Base {
 export type Msg = Base &
   (
     | { t: "hello"; player: PlayerInfo; role: Role }
-    | { t: "lobby"; hostId: string; topicId: string; players: PlayerInfo[] }
+    | { t: "lobby"; hostId: string; topicId: string; difficulty: MatchDifficulty; players: PlayerInfo[] }
+    /** Guest -> host: questions the guest has already seen for this topic, so they aren't repeated. */
+    | { t: "seen"; topicId: string; entries: [string, number][] }
     | { t: "full" }
-    | { t: "start"; matchId: string; topicId: string; questions: Question[] }
+    | { t: "start"; matchId: string; topicId: string; difficulty: MatchDifficulty; questions: Question[] }
     | { t: "round"; matchId: string; round: number }
     | { t: "answer"; matchId: string; round: number; answer: Answer }
     | { t: "reveal"; matchId: string; round: number; answers: Record<string, Answer> }

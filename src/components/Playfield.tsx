@@ -85,7 +85,10 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
       <div className="flex items-center justify-between px-1">
         <div>
           <div className="text-xs font-bold uppercase tracking-widest text-white/50">
-            {topic.emoji} {topic.name}
+            {topic.emoji} {topic.name} ·{" "}
+            <span className={q.difficulty === "hard" ? "text-rose-300" : q.difficulty === "easy" ? "text-emerald-300" : "text-amber-200"}>
+              {q.difficulty}
+            </span>
           </div>
           <div className="text-lg font-black">
             Round {s.round + 1}

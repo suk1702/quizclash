@@ -1,0 +1,156 @@
+// Imports multiple-choice questions from the Open Trivia Database (https://opentdb.com,
+// CC BY-SA 4.0), filters out weak or time-sensitive ones, and writes
+// src/lib/data/opentdb/<topic>.ts.
+//
+// Usage:
+//   npm run questions:import                 # download fresh (~7 min, API allows 1 request / 5 s)
+//   npm run questions:import -- --from DIR   # re-clean previously downloaded <topic>-<difficulty>.json files
+//   npm run questions:import -- --save DIR   # also keep the raw downloads in DIR
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { STARTER_QUESTIONS } from "../src/lib/data/questions.ts";
+import type { Difficulty } from "../src/lib/game/types.ts";
+
+const CATEGORIES: Record<string, number> = {
+  movies: 11, // Entertainment: Film
+  geography: 22,
+  science: 17, // Science & Nature
+  "pop-music": 12, // Entertainment: Music
+  "video-games": 15, // Entertainment: Video Games
+  general: 9, // General Knowledge
+};
+const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];
+
+interface RawQuestion {
+  question: string;
+  correct_answer: string;
+  incorrect_answers: string[];
+  difficulty: string;
+}
+
+const args = process.argv.slice(2);
+const fromDir = args.includes("--from") ? args[args.indexOf("--from") + 1] : null;
+const saveDir = args.includes("--save") ? args[args.indexOf("--save") + 1] : null;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function getJson(url: string): Promise<any> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return await res.json();
+    } catch {
+      /* retry */
+    }
+    await sleep(6000);
+  }
+  throw new Error(`Failed: ${url}`);
+}
+
+/** Downloads every multiple-choice question for a category + difficulty. */
+async function download(category: number, difficulty: Difficulty): Promise<RawQuestion[]> {
+  const { token } = await getJson("https://opentdb.com/api_token.php?command=request");
+  await sleep(5500);
+  const rows: RawQuestion[] = [];
+  const steps = [50, 25, 12, 6, 3, 1];
+  let step = 0;
+  for (;;) {
+    const q = new URLSearchParams({
+      amount: String(steps[step]),
+      category: String(category),
+      difficulty,
+      type: "multiple",
+      encode: "url3986",
+      token,
+    });
+    const data = await getJson(`https://opentdb.com/api.php?${q}`);
+    await sleep(5500);
+    if (data.response_code === 0) rows.push(...data.results);
+    else if (data.response_code === 5) continue; // rate limited: try again
+    else if ((data.response_code === 1 || data.response_code === 4) && step < steps.length - 1) step++;
+    else break;
+  }
+  return rows;
+}
+
+// ---- cleaning ----
+const decode = (s: string) => decodeURIComponent(s).replace(/\s+/g, " ").trim();
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+const TIME_SENSITIVE =
+  /\b(as of|currently|latest|most recent|newest|recently|this year|last year|so far|to date|right now|at the moment|upcoming|is set to|will be)\b|\bcurrent (president|prime|champion|world|record|holder|ceo|leader|king|queen|monarch|pope|members?|owner|team)\b|highest[- ]grossing|best[- ]selling|most (subscribed|viewed|streamed|followed|downloaded|liked|watched)/i;
+const BAD_OPTION = /^(all|none|both|neither) of (the )?(above|these|them)$|^all of the above$|^none of the above$/i;
+const NEEDS_MEDIA = /\b(pictured|this image|this picture|shown here|this logo|this flag|in the image)\b/i;
+
+function clean(topic: string, raw: RawQuestion[], seenPrompts: Set<string>) {
+  const out: [string, Difficulty, string, string, string, string, string][] = [];
+  const dropped: Record<string, number> = {};
+  const drop = (why: string) => void (dropped[why] = (dropped[why] ?? 0) + 1);
+  for (const r of raw) {
+    if (r.incorrect_answers.length !== 3) {
+      drop("not 4 options");
+      continue;
+    }
+    const prompt = decode(r.question);
+    const correct = decode(r.correct_answer);
+    const wrong = r.incorrect_answers.map(decode);
+    const options = [correct, ...wrong];
+    const difficulty = r.difficulty as Difficulty;
+    if (!DIFFICULTIES.includes(difficulty)) drop("bad difficulty");
+    else if (prompt.length > 150) drop("prompt too long");
+    else if (options.some((o) => o.length > 45 || o.length === 0)) drop("option too long");
+    else if (new Set(options.map(norm)).size !== 4) drop("duplicate options");
+    else if (options.some((o) => BAD_OPTION.test(o))) drop("all/none of the above");
+    else if (TIME_SENSITIVE.test(prompt)) drop("time-sensitive");
+    else if (NEEDS_MEDIA.test(prompt)) drop("needs an image");
+    else if (seenPrompts.has(norm(prompt))) drop("duplicate question");
+    else {
+      seenPrompts.add(norm(prompt));
+      const id = `otdb-${topic}-${createHash("sha1").update(prompt).digest("hex").slice(0, 8)}`;
+      out.push([id, difficulty, prompt, correct, wrong[0], wrong[1], wrong[2]]);
+      continue;
+    }
+  }
+  return { out, dropped };
+}
+
+const header = (topic: string, n: number) => `// Generated by scripts/import-opentdb.ts. Do not edit by hand.
+// ${n} questions for "${topic}" from the Open Trivia Database (https://opentdb.com),
+// licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+// Filtered for length, duplicates and time-sensitive wording; option order is shuffled at play time.
+import type { ImportedRow } from "../bank.ts";
+
+const rows: ImportedRow[] = `;
+
+mkdirSync(new URL("../src/lib/data/opentdb/", import.meta.url), { recursive: true });
+if (saveDir) mkdirSync(saveDir, { recursive: true });
+const summary: string[] = [];
+
+for (const [topic, category] of Object.entries(CATEGORIES)) {
+  const seenPrompts = new Set(STARTER_QUESTIONS.filter((q) => q.topicId === topic).map((q) => norm(q.prompt)));
+  let raw: RawQuestion[] = [];
+  for (const d of DIFFICULTIES) {
+    let part: RawQuestion[];
+    if (fromDir) {
+      try {
+        part = JSON.parse(readFileSync(`${fromDir}/${topic}-${d}.json`, "utf8"));
+      } catch {
+        console.warn(`  (no ${topic}-${d}.json in ${fromDir}; skipping)`);
+        part = [];
+      }
+    } else {
+      console.log(`Downloading ${topic} (${d})…`);
+      part = await download(category, d);
+      if (saveDir) writeFileSync(`${saveDir}/${topic}-${d}.json`, JSON.stringify(part));
+    }
+    raw = raw.concat(part);
+  }
+  const { out, dropped } = clean(topic, raw, seenPrompts);
+  out.sort((a, b) => a[0].localeCompare(b[0]));
+  const body = "[\n" + out.map((r) => "  " + JSON.stringify(r) + ",\n").join("") + "];\n\nexport default rows;\n";
+  writeFileSync(new URL(`../src/lib/data/opentdb/${topic}.ts`, import.meta.url), header(topic, out.length) + body);
+  const by = (d: Difficulty) => out.filter((r) => r[1] === d).length;
+  summary.push(
+    `${topic.padEnd(12)} kept ${String(out.length).padStart(4)} of ${String(raw.length).padStart(4)}  (easy ${by("easy")}, medium ${by("medium")}, hard ${by("hard")})  dropped: ${JSON.stringify(dropped)}`,
+  );
+}
+console.log(summary.join("\n"));

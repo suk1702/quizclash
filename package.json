@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test src/lib/game/*.test.ts",
-    "seed:generate": "node --experimental-strip-types scripts/generate-seed.ts"
+    "seed:generate": "node --experimental-strip-types scripts/generate-seed.ts",
+    "questions:import": "node --experimental-strip-types scripts/import-opentdb.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

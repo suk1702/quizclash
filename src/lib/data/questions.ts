@@ -1,4 +1,4 @@
-import type { Question } from "../game/types.ts";
+import type { Difficulty, Question } from "../game/types.ts";
 
 /**
  * Starter question bank. Format: [prompt, correctAnswer, wrong1, wrong2, wrong3].
@@ -7,6 +7,7 @@ import type { Question } from "../game/types.ts";
  * Questions were picked to avoid facts that change over time (box-office records,
  * moon counts, console sales, etc.).
  *
+ * Larger imported sets live in ./opentdb/ (see bank.ts).
  * Keep this in sync with supabase/seed.sql by running `npm run seed:generate`.
  */
 type Row = [string, string, string, string, string];
@@ -116,16 +117,31 @@ const RAW: Record<string, Row[]> = {
   ],
 };
 
-export const QUESTION_BANK: Question[] = Object.entries(RAW).flatMap(([topicId, rows]) =>
+/** 1-based positions of easy and hard questions per topic; everything else is medium. */
+const LEVELS: Record<string, { easy: number[]; hard: number[] }> = {
+  movies: { easy: [2, 3, 6, 7, 8, 10, 15], hard: [1, 11] },
+  geography: { easy: [5, 6, 7, 10, 12], hard: [3, 13, 15] },
+  science: { easy: [2, 3, 8, 10, 12], hard: [6, 14] },
+  "pop-music": { easy: [2, 3, 8, 12, 14], hard: [6, 11] },
+  "video-games": { easy: [1, 2, 5, 13], hard: [9, 14] },
+  general: { easy: [1, 2, 6, 9, 10, 11], hard: [13, 14] },
+};
+
+function levelOf(topicId: string, position: number): Difficulty {
+  const l = LEVELS[topicId];
+  if (l?.easy.includes(position)) return "easy";
+  if (l?.hard.includes(position)) return "hard";
+  return "medium";
+}
+
+/** The hand-written starter questions (always bundled). */
+export const STARTER_QUESTIONS: Question[] = Object.entries(RAW).flatMap(([topicId, rows]) =>
   rows.map(([prompt, correct, ...wrong], i) => ({
     id: `${topicId}-${String(i + 1).padStart(2, "0")}`,
     topicId,
+    difficulty: levelOf(topicId, i + 1),
     prompt,
     options: [correct, ...wrong],
     answer: 0,
   })),
 );
-
-export function localQuestionsFor(topicId: string): Question[] {
-  return QUESTION_BANK.filter((q) => q.topicId === topicId);
-}

@@ -20,12 +20,14 @@ Open http://localhost:3000. With no Supabase keys the app runs in **local mode**
 | Play vs Bot (easy / normal / hard) | ✅ | ✅ |
 | Challenge a Friend via link | ✅ between tabs of the same browser | ✅ anywhere |
 | XP, levels & titles | ✅ saved in the browser | ✅ browser + synced to Postgres |
-| Questions | bundled 90 | from the `questions` table (add more any time) |
+| Questions | bundled bank (see below) | bundled bank + your own rows in the `questions` table |
 
 Tip: to try the friend flow locally, click **Challenge a Friend** and open the invite link in a second tab.
 
 ## Rules
 
+- Pick a **difficulty**: Easy, Medium, Hard or **Mixed** (rounds 1–2 easy, 3–5 medium, 6–7 hard). In Play vs Bot, the bot gets better at higher difficulties.
+- **No repeats:** the game remembers which questions you've seen (in the browser, and in Supabase when online). You won't get a question again until you've seen every question for that topic and difficulty; after that, the ones you saw longest ago come back first. In friend matches, the host picks questions neither player has seen.
 - 7 rounds, 10 seconds per question. **Round 7 is DOUBLE POINTS.**
 - Correct answer within 1s = **20 pts**, then −1 per second started, down to **11 pts** in the 10th second. Wrong or timeout = 0. Max score is 160.
 - Both players see each other's live score bars. After both answer (or time runs out), the correct answer is highlighted along with both players' picks.
@@ -38,7 +40,7 @@ Both services have free tiers that need no credit card and comfortably cover a g
 
 ### 1. Supabase (≈5 minutes)
 1. Create a project at [supabase.com](https://supabase.com) (Free plan).
-2. **SQL Editor** → paste and run `supabase/migrations/0001_init.sql`, then `supabase/seed.sql`.
+2. **SQL Editor** → paste and run, in order: `supabase/migrations/0001_init.sql`, `supabase/migrations/0002_difficulty_and_seen.sql`, then `supabase/seed.sql` (each as a new snippet). Tip on a Mac: `pbcopy < supabase/migrations/0001_init.sql` copies a file to the clipboard.
 3. **Authentication → Sign In / Providers** → enable **Allow anonymous sign-ins**.
 4. **Project Settings → API** (or the **Connect** button): copy the Project URL and the `anon` / publishable key.
 5. `cp .env.example .env.local` and fill both values in. Restart `npm run dev`.
@@ -70,19 +72,29 @@ src/
   app/                 page.tsx (home), bot/[topic], room/[code]
   components/          GameScreen, Lobby, Playfield, Results, ScoreHeader, TimerRing…
   lib/
-    data/              topics + 90-question bank
-    game/              types, scoring, levels, protocol, session (engine), bot, tests
+    data/              topics, starter questions, imported packs (opentdb/), bank loader
+    game/              types, scoring, levels, selection (difficulty + no repeats), protocol, session, bot, tests
     realtime/          transport interface + supabase / broadcastChannel / loopback
     progress.ts        local XP + Supabase sync
+    seen.ts            seen-question history + Supabase sync
     sound.ts           synthesized SFX + mute
 supabase/
   migrations/0001_init.sql   schema + RLS + award_xp()
-  seed.sql                   generated from the question bank
+  migrations/0002_difficulty_and_seen.sql   question difficulty + seen_questions
+  seed.sql                   starter questions (generated)
 ```
 
-### Adding questions
-- **Without redeploying:** insert rows into `public.questions` (4 options, `correct_index` 0–3). Hosts load questions from the DB when it's configured.
-- **In code:** edit `src/lib/data/questions.ts`, then run `npm run seed:generate` to refresh `supabase/seed.sql`.
+### Questions
+The bank has two parts, both bundled with the app (each topic's pack loads only when a match starts):
+- **Hand-written starters**: 90 questions in `src/lib/data/questions.ts`.
+- **Imported pack**: `src/lib/data/opentdb/*.ts`, from the [Open Trivia Database](https://opentdb.com), licensed **CC BY-SA 4.0**. The import keeps only multiple-choice questions and drops ones that are too long, duplicated, time-sensitive ("as of", "currently", "best-selling"…) or need an image. Re-run with `npm run questions:import` (it takes a while: the API allows one request every 5 seconds).
+
+**Adding your own without redeploying:** insert rows into `public.questions` (4 options, `correct_index` 0–3, `difficulty` easy/medium/hard). They're merged with the bundled bank, and a row with the same `id` as a bundled question replaces it, so you can also fix a question from the dashboard.
+
+Spotted a wrong answer in an imported question? Add a corrected row in Supabase with the same `id` (shown in `src/lib/data/opentdb/<topic>.ts`), or edit the file.
+
+### Licence for question data
+Questions in `src/lib/data/opentdb/` come from the Open Trivia Database and are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). If you redistribute them (modified or not), keep the credit and the same licence. The app shows the credit on the home screen.
 
 ## Scripts
 
@@ -93,6 +105,7 @@ supabase/
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Engine tests (scoring, levels, question bank, full simulated matches) |
 | `npm run seed:generate` | Regenerate `supabase/seed.sql` |
+| `npm run questions:import` | Re-download and filter the Open Trivia DB pack |
 
 ## Notes & limits
 - Anonymous accounts are tied to the browser they were created in. Clearing site data starts a fresh player. (Linking an email to an anonymous user is supported by Supabase if you want to add it later.)

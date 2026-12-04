@@ -5,7 +5,9 @@ import { GameScreen, useMatchSession } from "@/components/GameScreen";
 import { NameGate } from "@/components/NameGate";
 import { isTopicId } from "@/lib/data/topics";
 import { MatchSession } from "@/lib/game/session";
-import { getClientId, hostedTopic, normalizeRoomCode, useName } from "@/lib/profile";
+import { isMatchDifficulty } from "@/lib/game/types";
+import { getClientId, hostedRoom, normalizeRoomCode, useName } from "@/lib/profile";
+import { getSeen, syncSeenFromServer } from "@/lib/seen";
 import { getLevels } from "@/lib/progress";
 import { loadQuestions } from "@/lib/questionSource";
 import { BroadcastChannelTransport } from "@/lib/realtime/broadcastChannel";
@@ -14,18 +16,21 @@ import { ensureAnonymousUser, getSupabase } from "@/lib/supabase";
 
 function Room({ code, name }: { code: string; name: string }) {
   const session = useMatchSession(async () => {
-    const hosted = hostedTopic(code);
+    const hosted = hostedRoom(code);
     const role = hosted ? "host" : "guest";
     const clientId = getClientId();
     const uid = await ensureAnonymousUser(name);
+    await syncSeenFromServer(uid);
     const sb = getSupabase();
     const transport = sb ? new SupabaseTransport(sb, code, clientId) : new BroadcastChannelTransport(code, clientId);
     const session = new MatchSession({
       transport,
       self: { id: clientId, name, levels: getLevels(), uid },
       role,
-      topicId: isTopicId(hosted) ? hosted : "general",
+      topicId: isTopicId(hosted?.topicId) ? hosted.topicId : "general",
+      difficulty: isMatchDifficulty(hosted?.difficulty) ? hosted.difficulty : "mixed",
       loadQuestions,
+      getSeen,
     });
     return { session };
   }, [code, name]);

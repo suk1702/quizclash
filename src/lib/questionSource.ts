@@ -1,31 +1,44 @@
 "use client";
-import { localQuestionsFor } from "./data/questions.ts";
-import type { Question } from "./game/types.ts";
-import { TOTAL_ROUNDS } from "./game/types.ts";
-import { getSupabase } from "./supabase.ts";
+import { loadLocalBank } from "./data/bank";
+import type { Difficulty, Question } from "./game/types";
+import { getSupabase } from "./supabase";
 
-/** Questions from Supabase when available (so you can add more without redeploying), else the bundled bank. */
+const DIFFS = new Set(["easy", "medium", "hard"]);
+
+/**
+ * The bundled bank, plus any questions in the Supabase `questions` table
+ * (so you can add your own without redeploying). Database rows override
+ * bundled ones with the same id.
+ */
 export async function loadQuestions(topicId: string): Promise<Question[]> {
+  const local = await loadLocalBank(topicId);
   const sb = getSupabase();
-  if (sb) {
-    try {
-      const { data, error } = await sb
-        .from("questions")
-        .select("id, topic_id, prompt, options, correct_index")
-        .eq("topic_id", topicId)
-        .eq("active", true);
-      if (!error && data && data.length >= TOTAL_ROUNDS) {
-        return data.map((r) => ({
-          id: String(r.id),
-          topicId: r.topic_id as string,
-          prompt: r.prompt as string,
-          options: r.options as string[],
-          answer: r.correct_index as number,
-        }));
-      }
-    } catch {
-      /* fall through */
+  if (!sb) return local;
+  try {
+    const { data, error } = await sb
+      .from("questions")
+      .select("id, topic_id, prompt, options, correct_index, difficulty")
+      .eq("topic_id", topicId)
+      .eq("active", true);
+    if (error || !data) {
+      if (error) console.warn("[quizclash] Using bundled questions only:", error.message);
+      return local;
     }
+    const byId = new Map(local.map((q) => [q.id, q]));
+    for (const r of data) {
+      const options = r.options as string[];
+      if (!Array.isArray(options) || options.length !== 4) continue;
+      byId.set(String(r.id), {
+        id: String(r.id),
+        topicId: r.topic_id as string,
+        prompt: r.prompt as string,
+        options,
+        answer: r.correct_index as number,
+        difficulty: (DIFFS.has(r.difficulty as string) ? r.difficulty : "medium") as Difficulty,
+      });
+    }
+    return [...byId.values()];
+  } catch {
+    return local;
   }
-  return localQuestionsFor(topicId);
 }

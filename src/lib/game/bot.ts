@@ -1,6 +1,6 @@
 import type { Msg } from "./protocol.ts";
 import type { Transport } from "../realtime/transport.ts";
-import { INTRO_MS, QUESTION_MS, type PlayerInfo, type Question } from "./types.ts";
+import { INTRO_MS, QUESTION_MS, type MatchDifficulty, type PlayerInfo, type Question } from "./types.ts";
 
 export interface BotSkill {
   /** Probability of answering correctly. */
@@ -17,6 +17,14 @@ export const BOT_SKILLS = {
 } satisfies Record<string, BotSkill>;
 
 export type BotDifficulty = keyof typeof BOT_SKILLS;
+
+/** How good the bot is at each question difficulty setting. */
+export const BOT_FOR_DIFFICULTY: Record<MatchDifficulty, BotSkill> = {
+  easy: BOT_SKILLS.easy,
+  medium: BOT_SKILLS.normal,
+  hard: BOT_SKILLS.hard,
+  mixed: BOT_SKILLS.normal,
+};
 
 const BOT_NAMES = ["Quizzy", "Botticelli", "Captain Trivia", "Factotron", "Professor Byte", "Brainbot"];
 

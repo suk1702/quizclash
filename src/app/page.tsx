@@ -6,9 +6,10 @@ import { MuteToggle } from "@/components/MuteToggle";
 import { NameGate } from "@/components/NameGate";
 import { TOPICS, type TopicId, isTopicId } from "@/lib/data/topics";
 import { levelProgress, titleForLevel } from "@/lib/game/levels";
-import { BOT_SKILLS, type BotDifficulty } from "@/lib/game/bot";
+import { DIFFICULTY_LABEL, MATCH_DIFFICULTIES, isMatchDifficulty, type MatchDifficulty } from "@/lib/game/types";
 import { makeRoomCode, markHost, normalizeRoomCode, safeGet, safeSet, useName } from "@/lib/profile";
 import { syncProgressFromServer, useProgress } from "@/lib/progress";
+import { syncSeenFromServer } from "@/lib/seen";
 import { unlockAudio } from "@/lib/sound";
 import { ensureAnonymousUser, isSupabaseConfigured } from "@/lib/supabase";
 
@@ -18,7 +19,7 @@ export default function Home() {
   const progress = useProgress();
   const [mounted, setMounted] = useState(false);
   const [topic, setTopic] = useState<TopicId>("general");
-  const [difficulty, setDifficulty] = useState<BotDifficulty>("normal");
+  const [difficulty, setDifficulty] = useState<MatchDifficulty>("mixed");
   const [joinCode, setJoinCode] = useState("");
   const [editingName, setEditingName] = useState(false);
 
@@ -26,13 +27,13 @@ export default function Home() {
     setMounted(true);
     const t = safeGet(localStorage, "qc-topic");
     if (isTopicId(t)) setTopic(t);
-    const d = safeGet(localStorage, "qc-bot");
-    if (d && d in BOT_SKILLS) setDifficulty(d as BotDifficulty);
+    const d = safeGet(localStorage, "qc-difficulty");
+    if (isMatchDifficulty(d)) setDifficulty(d);
   }, []);
 
   useEffect(() => {
     if (!name) return;
-    void ensureAnonymousUser(name).then((uid) => syncProgressFromServer(uid));
+    void ensureAnonymousUser(name).then((uid) => Promise.all([syncProgressFromServer(uid), syncSeenFromServer(uid)]));
   }, [name]);
 
   if (!mounted) return null;
@@ -59,15 +60,18 @@ export default function Home() {
     setTopic(id);
     safeSet(localStorage, "qc-topic", id);
   };
+  const pickDifficulty = (d: MatchDifficulty) => {
+    setDifficulty(d);
+    safeSet(localStorage, "qc-difficulty", d);
+  };
   const playBot = () => {
     unlockAudio();
-    safeSet(localStorage, "qc-bot", difficulty);
     router.push(`/bot/${topic}?d=${difficulty}`);
   };
   const challenge = () => {
     unlockAudio();
     const code = makeRoomCode();
-    markHost(code, topic);
+    markHost(code, topic, difficulty);
     router.push(`/room/${code}`);
   };
   const join = (e: React.FormEvent) => {
@@ -131,6 +135,26 @@ export default function Home() {
         </div>
       </section>
 
+      <section>
+        <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-white/50">Difficulty</h2>
+        <div className="grid grid-cols-4 gap-1 rounded-2xl bg-white/5 p-1 ring-1 ring-white/10" role="radiogroup" aria-label="Difficulty">
+          {MATCH_DIFFICULTIES.map((d) => (
+            <button
+              key={d}
+              role="radio"
+              aria-checked={difficulty === d}
+              onClick={() => pickDifficulty(d)}
+              className={`rounded-xl py-2 text-sm font-black transition ${difficulty === d ? "bg-white text-ink" : "text-white/60 hover:text-white"}`}
+            >
+              {DIFFICULTY_LABEL[d]}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-center text-[11px] font-semibold text-white/45">
+          {difficulty === "mixed" ? "Starts easy, ends hard. The double-points round is hard." : `Every question is ${DIFFICULTY_LABEL[difficulty].toLowerCase()}. The bot plays at the same level.`}
+        </p>
+      </section>
+
       <section className="grid gap-3">
         <button
           onClick={challenge}
@@ -138,29 +162,12 @@ export default function Home() {
         >
           ⚔️ Challenge a Friend
         </button>
-        <div className="flex gap-2">
-          <button
-            onClick={playBot}
-            className="flex-1 rounded-2xl bg-white/10 py-4 text-lg font-black ring-1 ring-white/15 transition hover:bg-white/15 active:scale-[0.98]"
-          >
-            🤖 Play vs Bot
-          </button>
-          <div className="flex flex-col justify-center gap-1 rounded-2xl bg-white/5 p-1 ring-1 ring-white/10" role="radiogroup" aria-label="Bot difficulty">
-            {(Object.keys(BOT_SKILLS) as BotDifficulty[]).map((d) => (
-              <button
-                key={d}
-                role="radio"
-                aria-checked={difficulty === d}
-                onClick={() => setDifficulty(d)}
-                className={`rounded-lg px-3 py-0.5 text-[11px] font-bold capitalize transition ${
-                  difficulty === d ? "bg-white text-ink" : "text-white/60"
-                }`}
-              >
-                {d}
-              </button>
-            ))}
-          </div>
-        </div>
+        <button
+          onClick={playBot}
+          className="rounded-2xl bg-white/10 py-4 text-lg font-black ring-1 ring-white/15 transition hover:bg-white/15 active:scale-[0.98]"
+        >
+          🤖 Play vs Bot
+        </button>
       </section>
 
       <form onSubmit={join} className="flex gap-2">
@@ -176,8 +183,18 @@ export default function Home() {
         </button>
       </form>
 
-      <footer className="mt-auto text-center text-[11px] font-semibold text-white/40">
-        {isSupabaseConfigured ? "🟢 Online mode: invite links work anywhere" : "🟡 Local mode: add Supabase keys to play online"}
+      <footer className="mt-auto space-y-1 text-center text-[11px] font-semibold text-white/40">
+        <div>{isSupabaseConfigured ? "🟢 Online mode: invite links work anywhere" : "🟡 Local mode: add Supabase keys to play online"}</div>
+        <div>
+          Many questions from{" "}
+          <a href="https://opentdb.com" target="_blank" rel="noreferrer" className="underline">
+            Open Trivia DB
+          </a>
+          , licensed{" "}
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer" className="underline">
+            CC BY-SA 4.0
+          </a>
+        </div>
       </footer>
     </div>
   );

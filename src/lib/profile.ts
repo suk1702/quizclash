@@ -61,12 +61,20 @@ export function normalizeRoomCode(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
 }
 
-/** Marks this tab as the creator (host) of a room, remembering the topic. */
-export function markHost(code: string, topicId: string) {
-  safeSet(sessionStorage, `qc-host-${code}`, topicId);
+/** Marks this tab as the creator (host) of a room, remembering its settings. */
+export function markHost(code: string, topicId: string, difficulty: string) {
+  safeSet(sessionStorage, `qc-host-${code}`, JSON.stringify({ topicId, difficulty }));
 }
-export function hostedTopic(code: string): string | null {
-  return safeGet(sessionStorage, `qc-host-${code}`);
+/** The room's settings if this tab created it, else null (we're a guest). */
+export function hostedRoom(code: string): { topicId: string; difficulty: string } | null {
+  const raw = safeGet(sessionStorage, `qc-host-${code}`);
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as { topicId?: string; difficulty?: string };
+    return { topicId: String(v.topicId ?? ""), difficulty: String(v.difficulty ?? "mixed") };
+  } catch {
+    return { topicId: raw, difficulty: "mixed" }; // older format: just the topic
+  }
 }
 
 export { safeGet, safeSet };

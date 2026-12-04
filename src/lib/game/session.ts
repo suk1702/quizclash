@@ -1,6 +1,7 @@
 import type { Msg, MsgOf, Outgoing } from "./protocol.ts";
 import type { Transport } from "../realtime/transport.ts";
 import type { RoundAnswers } from "./scoring.ts";
+import { mergeSeen, pickMatchQuestions, recentSeen, shuffleOptions, type SeenMap } from "./selection.ts";
 import {
   GRACE_MS,
   INTRO_MS,
@@ -8,6 +9,7 @@ import {
   REVEAL_MS,
   TOTAL_ROUNDS,
   type Answer,
+  type MatchDifficulty,
   type PlayerInfo,
   type Question,
   type Role,
@@ -19,6 +21,7 @@ export interface MatchState {
   selfId: string;
   role: Role;
   topicId: string;
+  difficulty: MatchDifficulty;
   hostId: string | null;
   /** [host, guest] once known. */
   players: PlayerInfo[];
@@ -47,31 +50,26 @@ export interface SessionOptions {
   self: PlayerInfo;
   role: Role;
   topicId: string;
+  /** Host only (guests learn it from the lobby). Defaults to "mixed". */
+  difficulty?: MatchDifficulty;
   /** Host only: returns the pool to draw questions from. */
   loadQuestions?: (topicId: string) => Promise<Question[]>;
+  /** Questions this player has already seen for a topic (to avoid repeats). */
+  getSeen?: (topicId: string) => SeenMap;
   now?: () => number;
   random?: () => number;
 }
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 
-export function shuffle<T>(arr: readonly T[], random: () => number = Math.random): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-/** Picks `TOTAL_ROUNDS` questions and shuffles each one's options. */
-export function buildMatchQuestions(pool: Question[], random: () => number = Math.random): Question[] {
-  return shuffle(pool, random)
-    .slice(0, TOTAL_ROUNDS)
-    .map((q) => {
-      const order = shuffle([0, 1, 2, 3].slice(0, q.options.length), random);
-      return { ...q, options: order.map((i) => q.options[i]), answer: order.indexOf(q.answer) };
-    });
+/** Picks one question per round (avoiding repeats) and shuffles each one's options. */
+export function buildMatchQuestions(
+  pool: Question[],
+  difficulty: MatchDifficulty = "mixed",
+  seen: SeenMap[] = [],
+  random: () => number = Math.random,
+): Question[] {
+  return pickMatchQuestions(pool, difficulty, seen, random).map((q) => shuffleOptions(q, random));
 }
 
 /**
@@ -89,6 +87,12 @@ export class MatchSession {
   private now: () => number;
   private random: () => number;
   private closed = false;
+  /** Host: what the current guest has already seen (sent by the guest). */
+  private guestSeen: SeenMap = {};
+  /** Host: questions played in this room, treated as seen by both players. */
+  private playedHere: SeenMap = {};
+  /** Guest: topic we last sent our seen list for. */
+  private seenSentFor: string | null = null;
 
   private opts: SessionOptions;
 
@@ -101,6 +105,7 @@ export class MatchSession {
       selfId: opts.self.id,
       role: opts.role,
       topicId: opts.topicId,
+      difficulty: opts.difficulty ?? "mixed",
       hostId: isHost ? opts.self.id : null,
       players: isHost ? [opts.self] : [],
       phase: "connecting",
@@ -171,9 +176,18 @@ export class MatchSession {
       this.set({ error: "Not enough questions for this topic." });
       return;
     }
-    const questions = buildMatchQuestions(pool, this.random);
+    const { topicId, difficulty } = this.state;
+    const mine = mergeSeen(this.opts.getSeen?.(topicId) ?? {}, this.playedHere);
+    const theirs = mergeSeen(this.guestSeen, this.playedHere);
+    const questions = buildMatchQuestions(pool, difficulty, [mine, theirs], this.random);
+    if (questions.length < TOTAL_ROUNDS) {
+      this.set({ error: "Not enough questions for this topic." });
+      return;
+    }
+    const now = Date.now();
+    for (const q of questions) this.playedHere[q.id] = now;
     const matchId = newId();
-    this.broadcast({ t: "start", matchId, topicId: this.state.topicId, questions });
+    this.broadcast({ t: "start", matchId, topicId, difficulty, questions });
     this.later(() => this.broadcast({ t: "round", matchId, round: 0 }), 400);
   }
 
@@ -211,6 +225,11 @@ export class MatchSession {
         return this.onHello(m);
       case "lobby":
         return this.onLobby(m);
+      case "seen":
+        if (this.isHost && m.from === this.opponent()?.id && m.topicId === this.state.topicId) {
+          this.guestSeen = Object.fromEntries(m.entries.filter((e) => typeof e[0] === "string" && typeof e[1] === "number"));
+        }
+        return;
       case "full":
         if (!this.isHost) this.set({ phase: "full" });
         return;
@@ -246,9 +265,14 @@ export class MatchSession {
         this.send({ t: "full", to: m.from });
         return;
       }
+      if (guest?.id !== m.from) {
+        this.guestSeen = {};
+        this.playedHere = {};
+      }
       const players = [this.opts.self, m.player];
       this.set({ players });
-      this.send({ t: "lobby", hostId: this.opts.self.id, topicId: this.state.topicId, players });
+      const { topicId, difficulty } = this.state;
+      this.send({ t: "lobby", hostId: this.opts.self.id, topicId, difficulty, players });
     } else if (m.role === "host") {
       // Host arrived after us (or reconnected): introduce ourselves.
       this.send({ t: "hello", player: this.opts.self, role: "guest", to: m.from });
@@ -261,9 +285,15 @@ export class MatchSession {
     this.set({
       hostId: m.hostId,
       topicId: m.topicId,
+      difficulty: m.difficulty ?? "mixed",
       players: m.players,
       phase: this.state.phase === "connecting" || this.state.phase === "full" ? "lobby" : this.state.phase,
     });
+    if (this.seenSentFor !== m.topicId) {
+      this.seenSentFor = m.topicId;
+      const entries = recentSeen(this.opts.getSeen?.(m.topicId) ?? {});
+      this.send({ t: "seen", topicId: m.topicId, entries, to: m.hostId });
+    }
   }
 
   private onStart(m: MsgOf<"start">) {
@@ -273,6 +303,7 @@ export class MatchSession {
       phase: "playing",
       matchId: m.matchId,
       topicId: m.topicId,
+      difficulty: m.difficulty ?? this.state.difficulty,
       questions: m.questions,
       round: 0,
       roundStartAt: this.now() + INTRO_MS + 400,

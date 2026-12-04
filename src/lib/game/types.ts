@@ -1,6 +1,24 @@
+export type Difficulty = "easy" | "medium" | "hard";
+/** What a match is played at: one difficulty for every round, or a ramp. */
+export type MatchDifficulty = Difficulty | "mixed";
+export const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];
+export const MATCH_DIFFICULTIES: MatchDifficulty[] = ["easy", "medium", "hard", "mixed"];
+
+export const DIFFICULTY_LABEL: Record<MatchDifficulty, string> = {
+  easy: "Easy",
+  medium: "Medium",
+  hard: "Hard",
+  mixed: "Mixed",
+};
+
+export function isMatchDifficulty(v: unknown): v is MatchDifficulty {
+  return typeof v === "string" && (MATCH_DIFFICULTIES as string[]).includes(v);
+}
+
 export interface Question {
   id: string;
   topicId: string;
+  difficulty: Difficulty;
   prompt: string;
   /** Exactly four options. */
   options: string[];

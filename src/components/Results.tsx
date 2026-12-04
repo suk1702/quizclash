@@ -7,6 +7,7 @@ import { levelProgress, titleForLevel, unlockedTitles } from "@/lib/game/levels"
 import { outcomeFor, playerStats, xpForMatch } from "@/lib/game/scoring";
 import type { MatchSession, MatchState } from "@/lib/game/session";
 import { recordMatch, type TopicProgress } from "@/lib/progress";
+import { markSeen } from "@/lib/seen";
 import { sfx } from "@/lib/sound";
 import { getSupabase } from "@/lib/supabase";
 import { Avatar } from "./Avatar";
@@ -56,6 +57,11 @@ export function Results({ session, s, code, mode }: { session: MatchSession; s: 
     if (credited.has(key)) return;
     credited.add(key);
     setProgress(recordMatch(s.topicId, xp, outcome === "win", me?.uid ?? null));
+    markSeen(
+      s.topicId,
+      s.questions.slice(0, s.history.length).map((q) => q.id),
+      me?.uid ?? null,
+    );
     saveMatchHistory(s, code, mine.score, theirs?.score ?? 0);
     if (outcome === "win") sfx.win();
     else if (outcome === "loss") sfx.lose();
