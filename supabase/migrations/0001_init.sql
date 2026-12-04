@@ -69,6 +69,16 @@ create index if not exists matches_host_idx on public.matches (host_id, created_
 create index if not exists matches_guest_idx on public.matches (guest_id, created_at desc);
 
 -- ---------------------------------------------------------------------------
+-- API access (newer Supabase projects don't expose new tables automatically).
+-- RLS policies below still decide which rows each user can see or change.
+-- ---------------------------------------------------------------------------
+grant usage on schema public to anon, authenticated;
+grant select on public.topics, public.questions to anon, authenticated;
+grant select, insert, update on public.profiles to authenticated;
+grant select on public.topic_progress to authenticated;
+grant select, insert on public.matches to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- Row Level Security
 -- ---------------------------------------------------------------------------
 alter table public.profiles       enable row level security;
