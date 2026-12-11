@@ -74,6 +74,12 @@ export default function Home() {
     markHost(code, topic, difficulty);
     router.push(`/room/${code}`);
   };
+  const quizNight = () => {
+    unlockAudio();
+    const code = makeRoomCode();
+    markHost(code, topic, difficulty, "night");
+    router.push(`/room/${code}`);
+  };
   const join = (e: React.FormEvent) => {
     e.preventDefault();
     const code = normalizeRoomCode(joinCode);
@@ -118,6 +124,7 @@ export default function Home() {
               >
                 <div className="text-3xl">{t.emoji}</div>
                 <div className="mt-1 font-black leading-tight">{t.name}</div>
+                <div className="truncate text-[10px] font-bold opacity-70">{t.tagline}</div>
                 <div className="text-[11px] font-bold opacity-75">
                   Lv {p.level} · {titleForLevel(p.level)}
                 </div>
@@ -151,7 +158,7 @@ export default function Home() {
           ))}
         </div>
         <p className="mt-1.5 text-center text-[11px] font-semibold text-white/45">
-          {difficulty === "mixed" ? "Starts easy, ends hard. The double-points round is hard." : `Every question is ${DIFFICULTY_LABEL[difficulty].toLowerCase()}. The bot plays at the same level.`}
+          {difficulty === "mixed" ? "Starts easy, ends hard. The double-points question is hard." : `Every question is ${DIFFICULTY_LABEL[difficulty].toLowerCase()}. Bots play at the same level.`}
         </p>
       </section>
 
@@ -161,6 +168,12 @@ export default function Home() {
           className="rounded-2xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-4 text-lg font-black shadow-lg shadow-fuchsia-500/30 transition active:scale-[0.98]"
         >
           ⚔️ Challenge a Friend
+        </button>
+        <button
+          onClick={quizNight}
+          className="rounded-2xl bg-gradient-to-r from-amber-300 to-pink-400 py-4 text-lg font-black text-ink shadow-lg shadow-pink-500/20 transition active:scale-[0.98]"
+        >
+          🎉 Quiz Night <span className="text-sm font-bold opacity-70">· 3–6 players</span>
         </button>
         <button
           onClick={playBot}

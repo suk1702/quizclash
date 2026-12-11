@@ -32,7 +32,17 @@ Tip: to try the friend flow locally, click **Challenge a Friend** and open the i
 - Correct answer within 1s = **20 pts**, then −1 per second started, down to **11 pts** in the 10th second. Wrong or timeout = 0. Max score is 160.
 - Both players see each other's live score bars. After both answer (or time runs out), the correct answer is highlighted along with both players' picks.
 - **XP** = points scored + 100 for a win (50 for a draw) + 20 for finishing + 50 for a perfect game. XP is tracked per topic.
+- **Movies is mostly Bollywood:** every Movies match has 6 Bollywood questions and exactly 1 Hollywood question. **Pop Music** mixes 4 Bollywood/Punjabi questions with 3 international ones.
 - Levels: L2 at 100 XP, L5 at 1,000, L10 at 4,500. Titles: Rookie (1) → Curious Mind → Quiz Kid → Know-It-Some → **Trivia Buff (5)** → Fact Hunter → Brainiac → Scholar → Mastermind → **Grandmaster (10)** → Living Legend (15) → The Oracle (20).
+
+### Quiz night (3–6 players)
+
+- Click **🎉 Quiz Night** on the home screen and share the link. Up to 6 players; the host can fill empty seats with bots.
+- The host picks how many rounds (3–6). Each round is 7 questions with the usual timer and speed scoring (the 7th question counts double).
+- Before each round, players take turns picking the topic: the host first, then everyone else in the order they joined. If the picker doesn't choose within 15 seconds, a topic they haven't played yet is picked for them.
+- Everyone answers at the same time. A live leaderboard replaces the score bars, and the reveal shows everyone's picks. Standings appear between rounds, and a podium at the end.
+- **XP per round**, into that round's topic: points + 20, plus 100 / 50 / 25 for 1st / 2nd / 3rd place in that round (last place gets no placing bonus), plus 50 for a perfect round.
+- If someone leaves, the game carries on without them. If the host leaves, the night ends.
 
 ## Going online for free (Supabase + Vercel)
 
@@ -85,8 +95,9 @@ supabase/
 ```
 
 ### Questions
-The bank has two parts, both bundled with the app (each topic's pack loads only when a match starts):
+The bank has three parts, all bundled with the app (each topic's pack loads only when a match starts):
 - **Hand-written starters**: 90 questions in `src/lib/data/questions.ts`.
+- **Hand-written Indian packs** in `src/lib/data/desi/`: Bollywood movies (`bollywood.ts`), Bollywood music (`bollywood-music.ts`) and Punjabi music (`punjabi.ts`), split into easy/medium/hard. Add new questions at the **end** of a list, because ids come from the position (`bw-e-12` = Bollywood, easy, 12th). How many of each tag a match uses is set by `mix` in `src/lib/data/topics.ts`.
 - **Imported pack**: `src/lib/data/opentdb/*.ts`, from the [Open Trivia Database](https://opentdb.com), licensed **CC BY-SA 4.0**. The import keeps only multiple-choice questions and drops ones that are too long, duplicated, time-sensitive ("as of", "currently", "best-selling"…) or need an image. Re-run with `npm run questions:import` (it takes a while: the API allows one request every 5 seconds).
 
 **Adding your own without redeploying:** insert rows into `public.questions` (4 options, `correct_index` 0–3, `difficulty` easy/medium/hard). They're merged with the bundled bank, and a row with the same `id` as a bundled question replaces it, so you can also fix a question from the dashboard.

@@ -6,6 +6,9 @@ import type { MatchSession } from "@/lib/game/session";
 import { getTopic } from "@/lib/data/topics";
 import { Avatar } from "./Avatar";
 import { Lobby } from "./Lobby";
+import { NightPick } from "./NightPick";
+import { NightResults } from "./NightResults";
+import { creditNightSets } from "@/lib/nightCredit";
 import { MuteToggle } from "./MuteToggle";
 import { Playfield } from "./Playfield";
 import { Results } from "./Results";
@@ -103,7 +106,15 @@ export function GameScreen({ session, mode, code }: { session: MatchSession | nu
     return () => clearTimeout(id);
   }, [ready, session]);
 
-  const label = mode === "bot" ? "Practice vs Bot" : code ? `Room ${code}` : "";
+  // Quiz night: credit XP for each round as soon as it ends.
+  const resultsCount = s?.results.length ?? 0;
+  useEffect(() => {
+    if (s && s.mode === "night" && resultsCount > 0) creditNightSets(s);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resultsCount, s?.mode]);
+
+  const night = s?.mode === "night";
+  const label = mode === "bot" ? "Practice vs Bot" : code ? `${night ? "Quiz night" : "Room"} ${code}` : "";
 
   let body: React.ReactNode;
   if (!session || !s || s.phase === "connecting") {
@@ -127,14 +138,18 @@ export function GameScreen({ session, mode, code }: { session: MatchSession | nu
       <Centered>
         <div className="text-5xl">🚪</div>
         <div className="text-xl font-black">This room is full</div>
-        <p className="text-sm text-white/60">A match is already in progress here.</p>
+        <p className="text-sm text-white/60">A game is already in progress here, or every seat is taken.</p>
         <Link href="/" className="rounded-2xl bg-white/10 px-6 py-3 font-bold">Start your own</Link>
       </Centered>
     );
   } else if (s.phase === "lobby") {
     body = mode === "bot" ? <VsSplash session={session} /> : <Lobby session={session} s={s} code={code ?? ""} />;
+  } else if (s.phase === "picking") {
+    body = <NightPick session={session} s={s} />;
   } else if (s.phase === "playing") {
     body = <Playfield session={session} s={s} />;
+  } else if (night) {
+    body = <NightResults session={session} s={s} />;
   } else {
     body = <Results session={session} s={s} code={code} mode={mode} />;
   }
@@ -144,7 +159,7 @@ export function GameScreen({ session, mode, code }: { session: MatchSession | nu
       <TopBar label={label} />
       <AnimatePresence mode="wait">
         <motion.div
-          key={s?.phase === "playing" ? `play-${s.matchId}` : (s?.phase ?? "connecting")}
+          key={s?.phase === "playing" ? `play-${s.matchId}` : s?.phase === "picking" ? `pick-${s.set}` : (s?.phase ?? "connecting")}
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -12 }}

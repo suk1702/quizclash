@@ -62,18 +62,18 @@ export function normalizeRoomCode(raw: string): string {
 }
 
 /** Marks this tab as the creator (host) of a room, remembering its settings. */
-export function markHost(code: string, topicId: string, difficulty: string) {
-  safeSet(sessionStorage, `qc-host-${code}`, JSON.stringify({ topicId, difficulty }));
+export function markHost(code: string, topicId: string, difficulty: string, mode: "duel" | "night" = "duel") {
+  safeSet(sessionStorage, `qc-host-${code}`, JSON.stringify({ topicId, difficulty, mode }));
 }
 /** The room's settings if this tab created it, else null (we're a guest). */
-export function hostedRoom(code: string): { topicId: string; difficulty: string } | null {
+export function hostedRoom(code: string): { topicId: string; difficulty: string; mode: string } | null {
   const raw = safeGet(sessionStorage, `qc-host-${code}`);
   if (!raw) return null;
   try {
-    const v = JSON.parse(raw) as { topicId?: string; difficulty?: string };
-    return { topicId: String(v.topicId ?? ""), difficulty: String(v.difficulty ?? "mixed") };
+    const v = JSON.parse(raw) as { topicId?: string; difficulty?: string; mode?: string };
+    return { topicId: String(v.topicId ?? ""), difficulty: String(v.difficulty ?? "mixed"), mode: String(v.mode ?? "duel") };
   } catch {
-    return { topicId: raw, difficulty: "mixed" }; // older format: just the topic
+    return { topicId: raw, difficulty: "mixed", mode: "duel" }; // older format: just the topic
   }
 }
 

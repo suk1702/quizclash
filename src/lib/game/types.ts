@@ -19,6 +19,8 @@ export interface Question {
   id: string;
   topicId: string;
   difficulty: Difficulty;
+  /** Sub-category used to balance a match, e.g. "bollywood" vs "hollywood". */
+  tag?: string;
   prompt: string;
   /** Exactly four options. */
   options: string[];
@@ -45,6 +47,19 @@ export interface Answer {
 }
 
 export type Role = "host" | "guest";
+
+/** "duel": 1v1 (friend or bot). "night": quiz night for 2-6 players over several rounds. */
+export type GameMode = "duel" | "night";
+export const MAX_PLAYERS: Record<GameMode, number> = { duel: 2, night: 6 };
+/** Quiz night length choices, in 7-question rounds. */
+export const NIGHT_SET_OPTIONS = [3, 4, 5, 6];
+export const DEFAULT_NIGHT_SETS = 4;
+/** How long the quiz-night picker has to choose a topic. */
+export const PICK_MS = 15_000;
+
+export function isGameMode(v: unknown): v is GameMode {
+  return v === "duel" || v === "night";
+}
 
 export const TOTAL_ROUNDS = 7;
 export const QUESTION_MS = 10_000;

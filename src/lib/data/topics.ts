@@ -15,16 +15,37 @@ export interface Topic {
   gradient: string;
   /** Solid accent colour (hex) for bars and glows. */
   accent: string;
+  /**
+   * How many questions of each tag group go into a 7-question match. Rounds not
+   * covered (or a group that runs dry) take any question from the topic.
+   */
+  mix?: TagMix;
 }
+
+export type TagMix = { tags: string[]; count: number }[];
+
+/** Short labels for question tags, shown above the question. */
+export const TAG_LABEL: Record<string, string> = {
+  bollywood: "Bollywood",
+  hollywood: "Hollywood",
+  "bollywood-music": "Bollywood",
+  punjabi: "Punjabi",
+  global: "International",
+};
 
 export const TOPICS: Topic[] = [
   {
     id: "movies",
     name: "Movies",
     emoji: "🎬",
-    tagline: "Lights, camera, trivia",
+    tagline: "Bollywood + a dash of Hollywood",
     gradient: "from-rose-500 to-orange-400",
     accent: "#fb7185",
+    // 6 Bollywood questions and exactly 1 Hollywood question per match.
+    mix: [
+      { tags: ["bollywood"], count: 6 },
+      { tags: ["hollywood"], count: 1 },
+    ],
   },
   {
     id: "geography",
@@ -46,9 +67,14 @@ export const TOPICS: Topic[] = [
     id: "pop-music",
     name: "Pop Music",
     emoji: "🎤",
-    tagline: "Hits and hooks",
+    tagline: "Bollywood, Punjabi & global hits",
     gradient: "from-fuchsia-500 to-pink-400",
     accent: "#e879f9",
+    // 4 Bollywood/Punjabi questions and 3 international ones per match.
+    mix: [
+      { tags: ["bollywood-music", "punjabi"], count: 4 },
+      { tags: ["global"], count: 3 },
+    ],
   },
   {
     id: "video-games",

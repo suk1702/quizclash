@@ -5,7 +5,7 @@ import { GameScreen, useMatchSession } from "@/components/GameScreen";
 import { NameGate } from "@/components/NameGate";
 import { isTopicId } from "@/lib/data/topics";
 import { MatchSession } from "@/lib/game/session";
-import { isMatchDifficulty } from "@/lib/game/types";
+import { isGameMode, isMatchDifficulty } from "@/lib/game/types";
 import { getClientId, hostedRoom, normalizeRoomCode, useName } from "@/lib/profile";
 import { getSeen, syncSeenFromServer } from "@/lib/seen";
 import { getLevels } from "@/lib/progress";
@@ -27,6 +27,7 @@ function Room({ code, name }: { code: string; name: string }) {
       transport,
       self: { id: clientId, name, levels: getLevels(), uid },
       role,
+      mode: isGameMode(hosted?.mode) ? hosted.mode : "duel",
       topicId: isTopicId(hosted?.topicId) ? hosted.topicId : "general",
       difficulty: isMatchDifficulty(hosted?.difficulty) ? hosted.difficulty : "mixed",
       loadQuestions,
@@ -46,6 +47,6 @@ export default function RoomPage() {
   useEffect(() => setMounted(true), []);
 
   if (!mounted) return null;
-  if (!name) return <NameGate title="You've been challenged! Pick a nickname" cta="Join the match" />;
+  if (!name) return <NameGate title="You've been invited! Pick a nickname" cta="Join the game" />;
   return <Room code={code} name={name} />;
 }

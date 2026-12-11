@@ -28,8 +28,10 @@ export async function loadQuestions(topicId: string): Promise<Question[]> {
     for (const r of data) {
       const options = r.options as string[];
       if (!Array.isArray(options) || options.length !== 4) continue;
-      byId.set(String(r.id), {
-        id: String(r.id),
+      const id = String(r.id);
+      byId.set(id, {
+        id,
+        tag: byId.get(id)?.tag,
         topicId: r.topic_id as string,
         prompt: r.prompt as string,
         options,

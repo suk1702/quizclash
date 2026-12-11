@@ -1,4 +1,5 @@
 import { TOTAL_ROUNDS, type Difficulty, type MatchDifficulty, type Question } from "./types.ts";
+import type { TagMix } from "../data/topics.ts";
 
 /** Question id -> last time (epoch ms) a player saw it. */
 export type SeenMap = Record<string, number>;
@@ -32,12 +33,17 @@ export function shuffle<T>(arr: readonly T[], random: () => number = Math.random
  *   2. then questions only some players have seen,
  *   3. then the ones seen longest ago.
  * Ties are broken randomly. If a difficulty runs dry, the nearest one is used.
+ *
+ * With a `mix`, each round is also assigned a tag group (e.g. 6 Bollywood + 1
+ * Hollywood, in random positions). A round takes a question from its group if
+ * there is one at any difficulty, otherwise any question.
  */
 export function pickMatchQuestions(
   pool: readonly Question[],
   difficulty: MatchDifficulty,
   seen: readonly SeenMap[] = [],
   random: () => number = Math.random,
+  mix?: TagMix,
 ): Question[] {
   const rank = (q: Question): [number, number] => {
     let seenBy = 0;
@@ -56,12 +62,19 @@ export function pickMatchQuestions(
     .sort((a, b) => a.r[0] - b.r[0] || a.r[1] - b.r[1]) // stable: keeps the random order for ties
     .map((x) => x.q);
 
+  const plan = roundPlan(difficulty);
+  const groups = tagSlots(mix, plan.length, random);
   const used = new Set<string>();
   const picks: Question[] = [];
-  for (const want of roundPlan(difficulty)) {
+  for (let i = 0; i < plan.length; i++) {
+    const group = groups[i];
+    const inGroup = (q: Question) => !group || (q.tag !== undefined && group.includes(q.tag));
     let pick: Question | undefined;
-    for (const d of FALLBACK[want]) {
-      pick = ranked.find((q) => !used.has(q.id) && (q.difficulty ?? "medium") === d);
+    for (const filter of group ? [inGroup, () => true] : [inGroup]) {
+      for (const d of FALLBACK[plan[i]]) {
+        pick = ranked.find((q) => !used.has(q.id) && (q.difficulty ?? "medium") === d && filter(q));
+        if (pick) break;
+      }
       if (pick) break;
     }
     if (!pick) break;
@@ -69,6 +82,14 @@ export function pickMatchQuestions(
     picks.push(pick);
   }
   return picks;
+}
+
+/** One tag group (or null = anything) per round, in random order. */
+function tagSlots(mix: TagMix | undefined, rounds: number, random: () => number): (string[] | null)[] {
+  if (!mix?.length) return Array.from({ length: rounds }, () => null);
+  const slots: (string[] | null)[] = mix.flatMap((g) => Array.from({ length: g.count }, () => g.tags));
+  while (slots.length < rounds) slots.push(null);
+  return shuffle(slots.slice(0, rounds), random);
 }
 
 /** Shuffles a question's answer options, keeping track of the correct one. */

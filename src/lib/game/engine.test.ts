@@ -242,3 +242,169 @@ test("full bundled bank: well-formed, unique, enough per difficulty", async () =
     }
   }
 });
+
+// ---- tag mix (Bollywood / Hollywood, desi / global music) ----
+
+test("movies: every match has exactly 1 Hollywood and 6 Bollywood questions", async () => {
+  const pool = await loadLocalBank("movies");
+  const mix = TOPICS.find((t) => t.id === "movies")!.mix;
+  const seen: SeenMap = {};
+  for (let match = 0; match < 12; match++) {
+    for (const d of ["easy", "medium", "hard", "mixed"] as const) {
+      const picks = pickMatchQuestions(pool, d, [seen], Math.random, mix);
+      assert.equal(picks.length, 7);
+      assert.equal(picks.filter((p) => p.tag === "hollywood").length, 1, `${d}: one Hollywood`);
+      assert.equal(picks.filter((p) => p.tag === "bollywood").length, 6, `${d}: six Bollywood`);
+      if (d !== "mixed") assert.ok(picks.every((p) => p.difficulty === d), `${d}: difficulty kept`);
+      picks.forEach((p) => (seen[p.id] = match));
+    }
+  }
+});
+
+test("pop music: 4 Bollywood/Punjabi + 3 international per match", async () => {
+  const pool = await loadLocalBank("pop-music");
+  const mix = TOPICS.find((t) => t.id === "pop-music")!.mix;
+  const picks = pickMatchQuestions(pool, "mixed", [], Math.random, mix);
+  assert.equal(picks.filter((p) => p.tag === "bollywood-music" || p.tag === "punjabi").length, 4);
+  assert.equal(picks.filter((p) => p.tag === "global").length, 3);
+  assert.deepEqual(picks.map((p) => p.difficulty), MIXED_PLAN);
+});
+
+test("Indian packs have enough questions at every difficulty", async () => {
+  const movies = await loadLocalBank("movies");
+  const music = await loadLocalBank("pop-music");
+  for (const d of ["easy", "medium", "hard"]) {
+    assert.ok(movies.filter((q) => q.tag === "bollywood" && q.difficulty === d).length >= 60, `bollywood ${d}`);
+    assert.ok(music.filter((q) => q.tag !== "global" && q.difficulty === d).length >= 50, `desi music ${d}`);
+  }
+});
+
+test("a tag group that runs dry falls back to any question", () => {
+  const pool = fakePool(10).map((p) => ({ ...p, tag: "a" }));
+  pool[0] = { ...pool[0], tag: "b" };
+  const picks = pickMatchQuestions(pool, "easy", [], Math.random, [{ tags: ["b"], count: 3 }]);
+  assert.equal(picks.length, 7);
+  assert.equal(picks.filter((p) => p.tag === "b").length, 1);
+});
+
+// ---- quiz night ----
+
+test("quiz night: 3 humans + 1 bot, players take turns picking, totals add up", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  let clock = 0;
+  try {
+    const { createLoopbackHub } = await import("../realtime/loopback.ts");
+    const [ht, g1t, g2t] = createLoopbackHub(3, 20);
+    const common = { loadQuestions: async (t: string) => loadLocalBank(t), now: () => clock };
+    const host = new MatchSession({ ...common, transport: ht, self: { id: "h", name: "Host", levels: {} }, role: "host", topicId: "general", mode: "night" });
+    const g1 = new MatchSession({ ...common, transport: g1t, self: { id: "a", name: "A", levels: {} }, role: "guest", topicId: "general" });
+    const g2 = new MatchSession({ ...common, transport: g2t, self: { id: "b", name: "B", levels: {} }, role: "guest", topicId: "general" });
+    const tick = async (ms: number) => {
+      for (let i = 0; i < ms; i += 10) { clock += 10; mock.timers.tick(10); await Promise.resolve(); await Promise.resolve(); }
+    };
+    await host.connect();
+    await g1.connect();
+    await g2.connect();
+    await tick(300);
+    host.addBot();
+    host.setSets(3);
+    await tick(100);
+    assert.equal(g2.getState().players.length, 4);
+    assert.equal(g2.getState().mode, "night");
+    assert.equal(g2.getState().sets, 3);
+
+    // A 5th human... room isn't full yet (max 6), but a joiner after the start is turned away.
+    await host.startMatch();
+    await tick(100);
+    assert.equal(g1.getState().phase, "picking");
+    assert.equal(g1.getState().pickerId, "h", "host picks first");
+
+    const pickers: string[] = [];
+    const topics = ["movies", "pop-music", "science"];
+    const sessions = [host, g1, g2];
+    for (let step = 0; step < 40000 && host.getState().phase !== "finished"; step++) {
+      for (const s of sessions) {
+        const st = s.getState();
+        if (st.phase === "picking" && st.pickerId === st.selfId && pickers.length === st.set) {
+          pickers.push(st.selfId);
+          s.chooseTopic(topics[st.set]);
+        }
+        if (st.phase === "playing" && !st.revealed && !st.pending[st.selfId] && clock >= st.roundStartAt + 800) {
+          // h always right, a always wrong, b times out
+          const q = st.questions[st.round];
+          if (st.selfId === "h") s.answer(q.answer);
+          if (st.selfId === "a") s.answer((q.answer + 1) % 4);
+        }
+      }
+      await tick(10);
+    }
+    await tick(200); // let the last messages reach the guests
+    const hs = host.getState();
+    assert.equal(hs.phase, "finished");
+    assert.deepEqual(pickers, ["h", "a", "b"], "players take turns in join order");
+    assert.deepEqual(hs.results.map((r) => r.topicId), topics);
+    const { standings } = await import("./night.ts");
+    const table = standings(hs.players, hs.results);
+    assert.equal(table[0].player.id, "h");
+    assert.equal(table[0].total, MAX_MATCH_SCORE * 3); // answered within the first second
+    assert.equal(table.find((r) => r.player.id === "a")!.total, 0);
+    // Every client agrees on every set.
+    for (const s of [g1, g2]) {
+      const st = s.getState();
+      assert.equal(st.phase, "finished");
+      assert.deepEqual(standings(st.players, st.results).map((r) => [r.player.id, r.total]), table.map((r) => [r.player.id, r.total]));
+    }
+    // The bot answered every question.
+    const bot = hs.players.find((p) => p.isBot)!;
+    for (const r of hs.results) for (const q of r.history) assert.ok(q[bot.id], "bot answered");
+    host.close(); g1.close(); g2.close();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("quiz night: a player leaving mid-round doesn't stall the game", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  let clock = 0;
+  try {
+    const { createLoopbackHub } = await import("../realtime/loopback.ts");
+    const [ht, g1t, g2t] = createLoopbackHub(3, 20);
+    const common = { loadQuestions: async (t: string) => loadLocalBank(t), now: () => clock };
+    const host = new MatchSession({ ...common, transport: ht, self: { id: "h", name: "Host", levels: {} }, role: "host", topicId: "general", mode: "night" });
+    const g1 = new MatchSession({ ...common, transport: g1t, self: { id: "a", name: "A", levels: {} }, role: "guest", topicId: "general" });
+    const g2 = new MatchSession({ ...common, transport: g2t, self: { id: "b", name: "B", levels: {} }, role: "guest", topicId: "general" });
+    const tick = async (ms: number) => {
+      for (let i = 0; i < ms; i += 10) { clock += 10; mock.timers.tick(10); await Promise.resolve(); await Promise.resolve(); }
+    };
+    await host.connect(); await g1.connect(); await g2.connect();
+    await tick(300);
+    host.setSets(3);
+    await host.startMatch();
+    await tick(100);
+    host.chooseTopic("geography");
+    await tick(3000);
+    assert.equal(host.getState().phase, "playing");
+    // h and a answer quickly; b leaves without answering.
+    const q = host.getState().questions[0];
+    host.answer(q.answer);
+    g1.answer(q.answer);
+    g2.close(); // sends "bye"
+    await tick(100);
+    assert.equal(host.getState().revealed, true, "revealed without waiting for the leaver");
+    assert.ok(g1.getState().left.includes("b"));
+    host.close(); g1.close();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("night XP: placing bonus, none for last place", async () => {
+  const { xpForSet, rankOf } = await import("./night.ts");
+  const stats = { score: 100, correct: 5, answered: 7, accuracy: 71, fastestMs: 1000 };
+  assert.equal(xpForSet(stats, 0, 4), 220);
+  assert.equal(xpForSet(stats, 1, 4), 170);
+  assert.equal(xpForSet(stats, 2, 4), 145);
+  assert.equal(xpForSet(stats, 3, 4), 120);
+  assert.equal(xpForSet(stats, 0, 2), 220);
+  assert.deepEqual(rankOf([50, 80, 50, 10]), [1, 0, 1, 3]);
+});

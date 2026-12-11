@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import type { Topic } from "@/lib/data/topics";
 import { TOTAL_ROUNDS } from "@/lib/game/types";
 
-export function RoundIntro({ round, topic }: { round: number; topic: Topic }) {
+export function RoundIntro({ round, topic, night }: { round: number; topic: Topic; night?: { set: number; sets: number } }) {
   const isDouble = round === TOTAL_ROUNDS - 1;
   return (
     <motion.div
@@ -21,8 +21,13 @@ export function RoundIntro({ round, topic }: { round: number; topic: Topic }) {
         transition={{ type: "spring", stiffness: 260, damping: 18 }}
       >
         <div className="text-5xl">{topic.emoji}</div>
+        {night && (
+          <div className="rounded-full bg-white/10 px-3 py-1 text-xs font-black uppercase tracking-widest text-white/70">
+            Round {night.set + 1} of {night.sets} · {topic.name}
+          </div>
+        )}
         <div className="text-sm font-bold uppercase tracking-[0.3em] text-white/60">
-          {isDouble ? "Final round" : `Round ${round + 1} of ${TOTAL_ROUNDS}`}
+          {isDouble ? (night ? "Last question" : "Final round") : night ? `Question ${round + 1} of ${TOTAL_ROUNDS}` : `Round ${round + 1} of ${TOTAL_ROUNDS}`}
         </div>
         {isDouble ? (
           <motion.div
@@ -33,7 +38,7 @@ export function RoundIntro({ round, topic }: { round: number; topic: Topic }) {
             DOUBLE POINTS
           </motion.div>
         ) : (
-          <div className="text-6xl font-black">Round {round + 1}</div>
+          <div className="text-6xl font-black">{night ? `Q${round + 1}` : `Round ${round + 1}`}</div>
         )}
         {isDouble && <div className="rounded-full bg-amber-400/20 px-4 py-1 text-sm font-bold text-amber-200">Up to 40 points!</div>}
       </motion.div>

@@ -1,5 +1,6 @@
 import type { Difficulty, Question } from "../game/types.ts";
 import { STARTER_QUESTIONS } from "./questions.ts";
+import { fromDesi, type DesiPack } from "./desi/index.ts";
 
 /**
  * Compact row format for imported questions:
@@ -20,6 +21,26 @@ const IMPORTED: Record<string, () => Promise<{ default: ImportedRow[] }>> = {
   general: () => import("./opentdb/general.ts"),
 };
 
+/**
+ * Hand-written Indian packs, also loaded on demand. Each gets its own id prefix
+ * and tag (see `mix` in topics.ts for how tags are balanced within a match).
+ */
+const DESI: Record<string, { prefix: string; tag: string; load: () => Promise<DesiPack> }[]> = {
+  movies: [{ prefix: "bw", tag: "bollywood", load: () => import("./desi/bollywood.ts") }],
+  "pop-music": [
+    { prefix: "bm", tag: "bollywood-music", load: () => import("./desi/bollywood-music.ts") },
+    { prefix: "pj", tag: "punjabi", load: () => import("./desi/punjabi.ts") },
+  ],
+};
+
+/** Tag for the starter + Open Trivia DB questions of a topic, where the topic is balanced by tag. */
+const DEFAULT_TAG: Record<string, string> = { movies: "hollywood", "pop-music": "global" };
+
+function withTag(qs: Question[], topicId: string): Question[] {
+  const tag = DEFAULT_TAG[topicId];
+  return tag ? qs.map((q) => ({ ...q, tag: q.tag ?? tag })) : qs;
+}
+
 export function fromImported(topicId: string, rows: ImportedRow[]): Question[] {
   return rows.map(([id, difficulty, prompt, correct, ...wrong]) => ({
     id,
@@ -32,18 +53,37 @@ export function fromImported(topicId: string, rows: ImportedRow[]): Question[] {
 }
 
 export function starterQuestionsFor(topicId: string): Question[] {
-  return STARTER_QUESTIONS.filter((q) => q.topicId === topicId);
+  return withTag(
+    STARTER_QUESTIONS.filter((q) => q.topicId === topicId),
+    topicId,
+  );
 }
 
-/** Every bundled question for a topic: hand-written starters + the imported pack. */
-export async function loadLocalBank(topicId: string): Promise<Question[]> {
-  const starters = starterQuestionsFor(topicId);
+async function importedFor(topicId: string): Promise<Question[]> {
   const load = IMPORTED[topicId];
-  if (!load) return starters;
+  if (!load) return [];
   try {
-    const mod = await load();
-    return [...starters, ...fromImported(topicId, mod.default)];
+    return withTag(fromImported(topicId, (await load()).default), topicId);
   } catch {
-    return starters;
+    return [];
   }
+}
+
+async function desiFor(topicId: string): Promise<Question[]> {
+  const packs = await Promise.all(
+    (DESI[topicId] ?? []).map(async ({ prefix, tag, load }) => {
+      try {
+        return fromDesi(topicId, prefix, tag, await load());
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return packs.flat();
+}
+
+/** Every bundled question for a topic: starters, the Open Trivia DB pack and the hand-written Indian packs. */
+export async function loadLocalBank(topicId: string): Promise<Question[]> {
+  const [imported, desi] = await Promise.all([importedFor(topicId), desiFor(topicId)]);
+  return [...starterQuestionsFor(topicId), ...imported, ...desi];
 }

@@ -1,12 +1,15 @@
 "use client";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
-import { getTopic } from "@/lib/data/topics";
+import { TAG_LABEL, getTopic } from "@/lib/data/topics";
+import { playerColor } from "@/lib/colors";
+import { standings } from "@/lib/game/night";
 import type { MatchSession, MatchState } from "@/lib/game/session";
 import { isDoubleRound, pointsFor, totalScore } from "@/lib/game/scoring";
 import { QUESTION_MS, TOTAL_ROUNDS } from "@/lib/game/types";
 import { sfx } from "@/lib/sound";
 import { Avatar } from "./Avatar";
+import { Leaderboard } from "./Leaderboard";
 import { RoundIntro } from "./RoundIntro";
 import { ScoreHeader } from "./ScoreHeader";
 import { TimerRing } from "./TimerRing";
@@ -25,8 +28,11 @@ const LETTERS = ["A", "B", "C", "D"];
 export function Playfield({ session, s }: { session: MatchSession; s: MatchState }) {
   const now = useNow();
   const topic = getTopic(s.topicId);
+  const night = s.mode === "night";
   const me = s.players.find((p) => p.id === s.selfId);
   const opp = s.players.find((p) => p.id !== s.selfId);
+  const others = s.players.filter((p) => p.id !== s.selfId);
+  const othersActive = others.filter((p) => !s.left.includes(p.id));
   const q = s.questions[s.round];
   const intro = now < s.roundStartAt;
   const remaining = Math.max(0, Math.min(QUESTION_MS, QUESTION_MS - (now - s.roundStartAt)));
@@ -65,33 +71,47 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
   const myPoints = s.revealed ? pointsFor(s.history[s.round]?.[s.selfId], q, s.round) : 0;
   const oppPoints = s.revealed && opp ? pointsFor(s.history[s.round]?.[opp.id], q, s.round) : 0;
 
+  const answeredOthers = othersActive.filter((p) => s.pending[p.id]).length;
   let status: string | null = null;
   if (s.revealed) {
     status = myPick?.choice === null ? "Time's up!" : myPoints > 0 ? "Correct!" : "Not quite!";
+  } else if (night) {
+    if (myPick && answeredOthers < othersActive.length) status = `Waiting for ${othersActive.length - answeredOthers} more…`;
+    else if (!myPick && answeredOthers > 0 && !intro) status = `${answeredOthers} of ${othersActive.length} answered`;
+    else if (!intro && remaining <= 0) status = "Time's up!";
   } else if (myPick && !oppPick) status = `Waiting for ${opp?.name ?? "opponent"}…`;
   else if (!myPick && oppPick && !intro) status = `${opp?.name ?? "Opponent"} has answered!`;
   else if (!intro && remaining <= 0) status = "Time's up!";
 
+  const answered = Object.fromEntries(s.players.map((p) => [p.id, Boolean(s.pending[p.id]) && !s.revealed]));
+  const table = night ? standings(s.players, [...s.results, { questions: s.questions, history: s.history }]) : [];
+
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <AnimatePresence>{intro && <RoundIntro round={s.round} topic={topic} />}</AnimatePresence>
+      <AnimatePresence>
+        {intro && <RoundIntro round={s.round} topic={topic} night={night ? { set: s.set, sets: s.sets } : undefined} />}
+      </AnimatePresence>
 
-      <ScoreHeader
-        topicId={s.topicId}
-        me={{ player: me, score: myScore, answered: Boolean(myPick) && !s.revealed }}
-        opp={{ player: opp, score: oppScore, answered: Boolean(oppPick) && !s.revealed }}
-      />
+      {night ? (
+        <Leaderboard rows={table} players={s.players} selfId={s.selfId} topicId={s.topicId} answered={answered} left={s.left} />
+      ) : (
+        <ScoreHeader
+          topicId={s.topicId}
+          me={{ player: me, score: myScore, answered: Boolean(myPick) && !s.revealed }}
+          opp={{ player: opp, score: oppScore, answered: Boolean(oppPick) && !s.revealed }}
+        />
+      )}
 
       <div className="flex items-center justify-between px-1">
         <div>
           <div className="text-xs font-bold uppercase tracking-widest text-white/50">
-            {topic.emoji} {topic.name} ·{" "}
+            {topic.emoji} {q.tag && TAG_LABEL[q.tag] ? TAG_LABEL[q.tag] : topic.name} ·{" "}
             <span className={q.difficulty === "hard" ? "text-rose-300" : q.difficulty === "easy" ? "text-emerald-300" : "text-amber-200"}>
               {q.difficulty}
             </span>
           </div>
           <div className="text-lg font-black">
-            Round {s.round + 1}
+            {night ? `R${s.set + 1}/${s.sets} · Q${s.round + 1}` : `Round ${s.round + 1}`}
             <span className="text-white/40">/{TOTAL_ROUNDS}</span>
             {double && <span className="ml-2 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-black text-ink">×2</span>}
           </div>
@@ -120,7 +140,8 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
             {q.options.map((opt, i) => {
               const isCorrect = i === q.answer;
               const mine = myPick?.choice === i;
-              const theirs = s.revealed && oppPick?.choice === i;
+              const pickedBy = s.revealed ? others.filter((p) => s.pending[p.id]?.choice === i) : [];
+              const theirs = pickedBy.length > 0;
               let cls = "bg-white/10 hover:bg-white/15 ring-white/10";
               if (!s.revealed && mine) cls = "bg-violet-500/40 ring-violet-300";
               if (s.revealed) {
@@ -147,7 +168,9 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
                   <span className="flex-1">{opt}</span>
                   <span className="flex -space-x-2">
                     {mine && <Avatar player={me} color="var(--color-me)" size={26} />}
-                    {theirs && <Avatar player={opp} color="var(--color-opp)" size={26} />}
+                    {pickedBy.map((p) => (
+                      <Avatar key={p.id} player={p} color={playerColor(s.players, p.id, s.selfId)} size={26} />
+                    ))}
                   </span>
                 </motion.button>
               );
@@ -167,7 +190,12 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
                   } text-lg`}
                 >
                   {status}
-                  {s.revealed && (
+                  {s.revealed && night && (
+                    <span className="ml-3 text-sm font-bold text-white/70">
+                      You <span className="text-me">+{myPoints}</span>
+                    </span>
+                  )}
+                  {s.revealed && !night && (
                     <span className="ml-3 text-sm font-bold text-white/70">
                       You <span className="text-me">+{myPoints}</span> · {opp?.name ?? "Opp"}{" "}
                       <span className="text-opp">+{oppPoints}</span>
