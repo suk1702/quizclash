@@ -26,7 +26,23 @@ export interface Question {
   options: string[];
   /** Index of the correct option within `options`. */
   answer: number;
+  /** Picture shown above the options (Picture Quiz, emoji puzzles). */
+  media?: QuestionMedia;
 }
+
+export type QuestionMedia =
+  | {
+      kind: "image";
+      /** Path under /public. File names are content hashes, so they never give the answer away. */
+      src: string;
+      /** flag: bordered, 4:3. logo: centred on a square tile. photo: 4:3 cover with a credit. */
+      style: "flag" | "logo" | "photo";
+      /** Tile colour behind a logo. */
+      bg?: string;
+      /** Author and licence, shown under photos. */
+      credit?: string;
+    }
+  | { kind: "emoji"; text: string };
 
 export interface PlayerInfo {
   /** Per-tab match identity (not the auth user id). */

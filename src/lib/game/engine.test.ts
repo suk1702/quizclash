@@ -10,6 +10,7 @@ import { loadLocalBank, starterQuestionsFor } from "../data/bank.ts";
 import { pickMatchQuestions, roundPlan, MIXED_PLAN, type SeenMap } from "./selection.ts";
 import { TOPICS } from "../data/topics.ts";
 import type { Question } from "./types.ts";
+import { existsSync } from "node:fs";
 
 const q: Question = { id: "x", topicId: "t", difficulty: "easy", prompt: "?", options: ["a", "b", "c", "d"], answer: 2 };
 const localQuestionsFor = starterQuestionsFor;
@@ -55,9 +56,9 @@ test("levels and titles", () => {
   assert.deepEqual(unlockedTitles(4, 5), ["Trivia Buff"]);
 });
 
-test("starter questions: 6 topics x 15 well-formed questions", () => {
-  assert.equal(STARTER_QUESTIONS.length, 90);
-  for (const t of TOPICS) {
+test("starter questions: 15 well-formed questions per text topic", () => {
+  assert.equal(STARTER_QUESTIONS.length, 75);
+  for (const t of TOPICS.filter((x) => x.id !== "pictures")) {
     const qs = localQuestionsFor(t.id);
     assert.equal(qs.length, 15, t.id);
     for (const item of qs) {
@@ -65,7 +66,7 @@ test("starter questions: 6 topics x 15 well-formed questions", () => {
       assert.equal(new Set(item.options).size, 4, `duplicate options: ${item.prompt}`);
     }
   }
-  assert.equal(new Set(STARTER_QUESTIONS.map((x) => x.prompt)).size, 90);
+  assert.equal(new Set(STARTER_QUESTIONS.map((x) => x.prompt)).size, 75);
 });
 
 test("buildMatchQuestions keeps the right answer after shuffling", () => {
@@ -232,7 +233,8 @@ test("full bundled bank: well-formed, unique, enough per difficulty", async () =
       assert.ok(["easy", "medium", "hard"].includes(item.difficulty), item.id);
       assert.ok(!ids.has(item.id), `duplicate id ${item.id}`);
       ids.add(item.id);
-      const key = item.prompt.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const pic = item.media ? (item.media.kind === "emoji" ? item.media.text : item.media.src) : "";
+      const key = item.prompt.toLowerCase().replace(/[^a-z0-9]/g, "") + pic;
       assert.ok(!prompts.has(key), `duplicate prompt in ${t.id}: ${item.prompt}`);
       prompts.add(key);
     }
@@ -407,4 +409,53 @@ test("night XP: placing bonus, none for last place", async () => {
   assert.equal(xpForSet(stats, 3, 4), 120);
   assert.equal(xpForSet(stats, 0, 2), 220);
   assert.deepEqual(rankOf([50, 80, 50, 10]), [1, 0, 1, 3]);
+});
+
+// ---- Picture Quiz ----
+
+test("picture quiz: enough flags, logos, landmarks and emoji at every difficulty", async () => {
+  const pool = await loadLocalBank("pictures");
+  for (const tag of ["flag", "logo", "landmark", "emoji"]) {
+    for (const d of ["easy", "medium", "hard"]) {
+      const n = pool.filter((q) => q.tag === tag && q.difficulty === d).length;
+      assert.ok(n >= 6, `${tag}/${d} has only ${n}`);
+    }
+  }
+});
+
+test("picture quiz: every match is 2 flags, 2 logos, 2 landmarks, 1 emoji puzzle", async () => {
+  const pool = await loadLocalBank("pictures");
+  const mix = TOPICS.find((t) => t.id === "pictures")!.mix;
+  const seen: SeenMap = {};
+  for (let match = 0; match < 6; match++) {
+    for (const d of ["easy", "medium", "hard", "mixed"] as const) {
+      const picks = pickMatchQuestions(pool, d, [seen], Math.random, mix);
+      const count = (tag: string) => picks.filter((p) => p.tag === tag).length;
+      assert.deepEqual([count("flag"), count("logo"), count("landmark"), count("emoji")], [2, 2, 2, 1], d);
+      assert.ok(picks.every((p) => p.media), "every picture question has a picture");
+      picks.forEach((p) => (seen[p.id] = match));
+    }
+  }
+});
+
+test("picture quiz: nothing in the prompt, file name or emoji gives the answer away", async () => {
+  const pool = await loadLocalBank("pictures");
+  for (const q of pool) {
+    const answer = q.options[q.answer].toLowerCase();
+    assert.ok(!q.prompt.toLowerCase().includes(answer), `prompt leaks: ${q.id}`);
+    if (q.media?.kind === "image") {
+      assert.match(q.media.src, /^\/p\/[0-9a-f]{12}\.(svg|webp)$/, q.id);
+      assert.ok(existsSync(new URL(`../../../public${q.media.src}`, import.meta.url)), `missing file for ${q.id}`);
+      if (q.media.style === "photo") assert.ok(q.media.credit, `photo without credit: ${q.id}`);
+    } else {
+      assert.ok(!/[a-z]/i.test(q.media!.text), `emoji puzzle has letters: ${q.id}`);
+    }
+  }
+});
+
+test("movies: Bollywood emoji puzzles count as Bollywood", async () => {
+  const pool = await loadLocalBank("movies");
+  const emoji = pool.filter((q) => q.media?.kind === "emoji");
+  assert.ok(emoji.length >= 30);
+  assert.ok(emoji.every((q) => q.tag === "bollywood" && q.topicId === "movies"));
 });

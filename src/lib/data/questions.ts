@@ -81,23 +81,6 @@ const RAW: Record<string, Row[]> = {
     ["Which boy band sang \"What Makes You Beautiful\"?", "One Direction", "Backstreet Boys", "*NSYNC", "Jonas Brothers"],
     ["How many members were in the Spice Girls?", "5", "4", "6", "3"],
   ],
-  "video-games": [
-    ["Which company created the Super Mario franchise?", "Nintendo", "Sega", "Sony", "Atari"],
-    ["In Minecraft, which green mob sneaks up and explodes?", "Creeper", "Zombie", "Enderman", "Slime"],
-    ["Master Chief is the hero of which game series?", "Halo", "Gears of War", "Destiny", "Call of Duty"],
-    ["What is the name of the usual hero in \"The Legend of Zelda\"?", "Link", "Zelda", "Ganon", "Epona"],
-    ["What colour is Sonic the Hedgehog?", "Blue", "Red", "Green", "Yellow"],
-    ["Which of these is NOT one of Pac-Man's ghosts?", "Sparky", "Blinky", "Inky", "Clyde"],
-    ["Which Epic Games title famously mixes battle royale with building?", "Fortnite", "PUBG", "Apex Legends", "Warzone"],
-    ["Which Pokémon is #001 in the National Pokédex?", "Bulbasaur", "Pikachu", "Charmander", "Mew"],
-    ["Tetris was created in which country?", "Soviet Union", "Japan", "United States", "United Kingdom"],
-    ["In \"Among Us\", who are the Impostors trying to eliminate?", "Crewmates", "Ghosts", "Aliens", "Robots"],
-    ["\"Vice City\" and \"San Andreas\" belong to which series?", "Grand Theft Auto", "Saints Row", "Mafia", "Watch Dogs"],
-    ["Kratos is the protagonist of which series?", "God of War", "Devil May Cry", "Dark Souls", "Assassin's Creed"],
-    ["What is the name of Mario's brother?", "Luigi", "Wario", "Toad", "Yoshi"],
-    ["Which game is set in the underwater city of Rapture?", "BioShock", "Fallout 3", "Dishonored", "Half-Life 2"],
-    ["The line \"The cake is a lie\" comes from which game?", "Portal", "Half-Life", "Team Fortress 2", "Left 4 Dead"],
-  ],
   general: [
     ["How many continents are there?", "7", "5", "6", "8"],
     ["Who painted the Mona Lisa?", "Leonardo da Vinci", "Michelangelo", "Raphael", "Vincent van Gogh"],
@@ -123,7 +106,6 @@ const LEVELS: Record<string, { easy: number[]; hard: number[] }> = {
   geography: { easy: [5, 6, 7, 10, 12], hard: [3, 13, 15] },
   science: { easy: [2, 3, 8, 10, 12], hard: [6, 14] },
   "pop-music": { easy: [2, 3, 8, 12, 14], hard: [6, 11] },
-  "video-games": { easy: [1, 2, 5, 13], hard: [9, 14] },
   general: { easy: [1, 2, 6, 9, 10, 11], hard: [13, 14] },
 };
 

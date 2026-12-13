@@ -3,7 +3,7 @@ export type TopicId =
   | "geography"
   | "science"
   | "pop-music"
-  | "video-games"
+  | "pictures"
   | "general";
 
 export interface Topic {
@@ -31,6 +31,10 @@ export const TAG_LABEL: Record<string, string> = {
   "bollywood-music": "Bollywood",
   punjabi: "Punjabi",
   global: "International",
+  flag: "Flag",
+  logo: "Logo",
+  landmark: "Landmark",
+  emoji: "Emoji puzzle",
 };
 
 export const TOPICS: Topic[] = [
@@ -77,12 +81,19 @@ export const TOPICS: Topic[] = [
     ],
   },
   {
-    id: "video-games",
-    name: "Video Games",
-    emoji: "🎮",
-    tagline: "Press start",
+    id: "pictures",
+    name: "Picture Quiz",
+    emoji: "📸",
+    tagline: "Flags, logos & places",
     gradient: "from-violet-500 to-purple-400",
     accent: "#a78bfa",
+    // 2 flags, 2 logos, 2 landmarks and 1 emoji puzzle per match.
+    mix: [
+      { tags: ["flag"], count: 2 },
+      { tags: ["logo"], count: 2 },
+      { tags: ["landmark"], count: 2 },
+      { tags: ["emoji"], count: 1 },
+    ],
   },
   {
     id: "general",

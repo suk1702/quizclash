@@ -1,3 +1,4 @@
+import { TOPICS } from "../data/topics.ts";
 import type { Msg } from "./protocol.ts";
 import type { Transport } from "../realtime/transport.ts";
 import { INTRO_MS, QUESTION_MS, type MatchDifficulty, type PlayerInfo, type Question } from "./types.ts";
@@ -31,7 +32,7 @@ const BOT_NAMES = ["Quizzy", "Botticelli", "Captain Trivia", "Factotron", "Profe
 export function makeBotPlayer(random: () => number = Math.random): PlayerInfo {
   const level = 1 + Math.floor(random() * 6);
   const levels: Record<string, number> = {};
-  for (const t of ["movies", "geography", "science", "pop-music", "video-games", "general"]) levels[t] = level;
+  for (const t of TOPICS) levels[t.id] = level;
   return {
     id: `bot-${Math.random().toString(36).slice(2, 8)}`,
     name: BOT_NAMES[Math.floor(random() * BOT_NAMES.length)],

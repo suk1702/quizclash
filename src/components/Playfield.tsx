@@ -10,6 +10,7 @@ import { QUESTION_MS, TOTAL_ROUNDS } from "@/lib/game/types";
 import { sfx } from "@/lib/sound";
 import { Avatar } from "./Avatar";
 import { Leaderboard } from "./Leaderboard";
+import { QuestionMedia, usePreloadMedia } from "./QuestionMedia";
 import { RoundIntro } from "./RoundIntro";
 import { ScoreHeader } from "./ScoreHeader";
 import { TimerRing } from "./TimerRing";
@@ -34,6 +35,7 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
   const others = s.players.filter((p) => p.id !== s.selfId);
   const othersActive = others.filter((p) => !s.left.includes(p.id));
   const q = s.questions[s.round];
+  usePreloadMedia(s.questions);
   const intro = now < s.roundStartAt;
   const remaining = Math.max(0, Math.min(QUESTION_MS, QUESTION_MS - (now - s.roundStartAt)));
   const myPick = s.pending[s.selfId];
@@ -133,7 +135,14 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
               double ? "bg-gradient-to-br from-amber-500/30 to-orange-600/30" : "bg-panel-2"
             }`}
           >
-            <p className="text-xl font-extrabold leading-snug">{q.prompt}</p>
+            {q.media ? (
+              <div className="flex w-full flex-col items-center gap-3">
+                <QuestionMedia media={q.media} />
+                <p className="text-lg font-extrabold leading-snug">{q.prompt}</p>
+              </div>
+            ) : (
+              <p className="text-xl font-extrabold leading-snug">{q.prompt}</p>
+            )}
           </div>
 
           <div className="grid gap-3">

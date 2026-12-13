@@ -16,7 +16,6 @@ const CATEGORIES: Record<string, number> = {
   geography: 22,
   science: 17, // Science & Nature
   "pop-music": 12, // Entertainment: Music
-  "video-games": 15, // Entertainment: Video Games
   general: 9, // General Knowledge
 };
 const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];

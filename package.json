@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test src/lib/game/*.test.ts",
     "seed:generate": "node --experimental-strip-types scripts/generate-seed.ts",
-    "questions:import": "node --experimental-strip-types scripts/import-opentdb.ts"
+    "questions:import": "node --experimental-strip-types scripts/import-opentdb.ts",
+    "pictures:build": "node --experimental-strip-types scripts/build-pictures.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -23,6 +24,10 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "flag-icons": "^7.8.0",
+    "i18n-iso-countries": "^7.14.0",
+    "sharp": "^0.35.6",
+    "simple-icons": "^16.41.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3"
   }

@@ -32,6 +32,7 @@ export async function loadQuestions(topicId: string): Promise<Question[]> {
       byId.set(id, {
         id,
         tag: byId.get(id)?.tag,
+        media: byId.get(id)?.media,
         topicId: r.topic_id as string,
         prompt: r.prompt as string,
         options,

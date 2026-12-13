@@ -17,7 +17,6 @@ const IMPORTED: Record<string, () => Promise<{ default: ImportedRow[] }>> = {
   geography: () => import("./opentdb/geography.ts"),
   science: () => import("./opentdb/science.ts"),
   "pop-music": () => import("./opentdb/pop-music.ts"),
-  "video-games": () => import("./opentdb/video-games.ts"),
   general: () => import("./opentdb/general.ts"),
 };
 
@@ -82,8 +81,21 @@ async function desiFor(topicId: string): Promise<Question[]> {
   return packs.flat();
 }
 
-/** Every bundled question for a topic: starters, the Open Trivia DB pack and the hand-written Indian packs. */
+async function picturesFor(topicId: string): Promise<Question[]> {
+  if (topicId !== "pictures" && topicId !== "movies") return [];
+  try {
+    const m = await import("./pictures/index.ts");
+    return topicId === "pictures" ? await m.loadPictureQuestions() : m.bollywoodEmojiQuestions();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Every bundled question for a topic: starters, the Open Trivia DB pack, the
+ * hand-written Indian packs and the picture/emoji packs.
+ */
 export async function loadLocalBank(topicId: string): Promise<Question[]> {
-  const [imported, desi] = await Promise.all([importedFor(topicId), desiFor(topicId)]);
-  return [...starterQuestionsFor(topicId), ...imported, ...desi];
+  const [imported, desi, pictures] = await Promise.all([importedFor(topicId), desiFor(topicId), picturesFor(topicId)]);
+  return [...starterQuestionsFor(topicId), ...imported, ...desi, ...pictures];
 }

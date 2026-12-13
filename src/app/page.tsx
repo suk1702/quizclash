@@ -208,6 +208,10 @@ export default function Home() {
             CC BY-SA 4.0
           </a>
         </div>
+        <div>
+          Flags: flag-icons (MIT) · Logos: Simple Icons (CC0; trademarks of their owners) · Photos: Wikimedia Commons, credited
+          on each
+        </div>
       </footer>
     </div>
   );
