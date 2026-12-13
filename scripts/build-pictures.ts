@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { FLAG_EASY, FLAG_EXCLUDE, FLAG_LOOKALIKES, FLAG_MEDIUM, NAME_OVERRIDES, UN_MEMBERS } from "./pictures/flags-config.ts";
 import { LETTER_LOGOS, LOGO_DROP, LOGO_EASY, LOGO_EXTRA_NAMES, LOGO_HARD, LOGO_MEDIUM, type LogoCat } from "./pictures/logos-config.ts";
-import { LANDMARK_EXTRA_NAMES } from "./pictures/landmarks-config.ts";
+import { LANDMARK_CONFLICTS, LANDMARK_EXTRA_NAMES } from "./pictures/landmarks-config.ts";
 
 const require = createRequire(import.meta.url);
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -180,7 +180,7 @@ async function buildLandmarks(dir: string) {
     string,
     { diff: Diff; license: string; artist: string; local: string; page: string }
   >;
-  const ok = (lic: string) => /^(CC BY|CC0|Public domain|PD)/i.test(lic);
+  const ok = (lic: string) => /^(CC BY|CC0|Public domain|PD|Free Art License)/i.test(lic);
   const entries = Object.entries(meta).filter(([, m]) => ok(m.license));
   const names = [...entries.map(([n]) => n), ...LANDMARK_EXTRA_NAMES];
   const byDiff = (d: Diff) => entries.filter(([, m]) => m.diff === d).map(([n]) => n);
@@ -198,7 +198,8 @@ async function buildLandmarks(dir: string) {
         : m.diff === "medium"
           ? [...byDiff("easy"), ...byDiff("medium"), ...byDiff("hard")]
           : [...byDiff("medium"), ...byDiff("hard"), ...LANDMARK_EXTRA_NAMES];
-    const wrong = pick([...new Set(pool)].filter((x) => x !== n), 3, random);
+    const clash = new Set(LANDMARK_CONFLICTS.filter((g) => g.includes(n)).flat());
+    const wrong = pick([...new Set(pool)].filter((x) => x !== n && !clash.has(x)), 3, random);
     const author = stripHtml(m.artist).slice(0, 60) || "Unknown author";
     const credit = `${author} · ${m.license} · Wikimedia Commons`;
     const id = "pic-lm-" + n.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");

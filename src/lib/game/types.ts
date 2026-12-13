@@ -35,7 +35,7 @@ export type QuestionMedia =
       kind: "image";
       /** Path under /public. File names are content hashes, so they never give the answer away. */
       src: string;
-      /** flag: bordered, 4:3. logo: centred on a square tile. photo: 4:3 cover with a credit. */
+      /** flag: bordered, 4:3. logo: centred on a square tile. photo: shown whole (never cropped) with a credit. */
       style: "flag" | "logo" | "photo";
       /** Tile colour behind a logo. */
       bg?: string;

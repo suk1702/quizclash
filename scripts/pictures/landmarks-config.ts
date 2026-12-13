@@ -5,3 +5,10 @@ export const LANDMARK_EXTRA_NAMES = [
   "Petronas Towers", "Marina Bay Sands", "Uluru", "Table Mountain", "Victoria Falls",
   "Matterhorn", "Acropolis of Athens", "Blue Mosque", "Moai statues", "Burj Al Arab",
 ];
+
+/** Places that appear in each other's photos, so one is never a wrong answer for the other. */
+export const LANDMARK_CONFLICTS: string[][] = [
+  ["Pyramids of Giza", "Great Sphinx of Giza"],
+  ["Sydney Opera House", "Sydney Harbour Bridge"],
+  ["Big Ben", "Tower Bridge"],
+];

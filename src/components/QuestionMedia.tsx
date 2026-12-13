@@ -52,7 +52,7 @@ export function QuestionMedia({ media }: { media: Media }) {
         src={media.src}
         alt="Place to identify"
         draggable={false}
-        className="mx-auto aspect-[4/3] max-h-48 w-full rounded-2xl object-cover shadow-lg sm:max-h-56"
+        className="mx-auto h-48 w-full rounded-2xl bg-black/30 object-contain shadow-lg sm:h-56"
       />
       {media.credit && (
         <figcaption className="mt-1 truncate text-[10px] text-white/40" title={media.credit}>
