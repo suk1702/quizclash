@@ -11,6 +11,7 @@ import { nightRecord } from "@/lib/game/record";
 import { saveRecord } from "@/lib/history";
 import { sfx } from "@/lib/sound";
 import { Avatar } from "./Avatar";
+import { BadgeToasts } from "./BadgeToasts";
 import { AnimatedNumber } from "./AnimatedNumber";
 
 const fmtMs = (ms: number | null) => (ms === null ? "—" : `${(ms / 1000).toFixed(2)}s`);
@@ -115,6 +116,8 @@ export function NightResults({ session, s }: { session: MatchSession; s: MatchSt
           </tbody>
         </table>
       </div>
+
+      <BadgeToasts gameKey={s.results[0]?.matchId ?? ""} />
 
       <div className="grid grid-cols-3 gap-2 text-center">
         {[

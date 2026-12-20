@@ -8,8 +8,10 @@ import { isWin, leaderboard, type GameRecord } from "@/lib/game/record";
 import { loadHistory, useMyRecords, type LoadedHistory } from "@/lib/history";
 import { useName } from "@/lib/profile";
 import { ensureAnonymousUser } from "@/lib/supabase";
+import { myBadges } from "@/lib/badges";
+import { useProgress } from "@/lib/progress";
 
-type Tab = "board" | "history";
+type Tab = "board" | "history" | "badges";
 
 const fmtMs = (ms: number | null) => (ms === null ? "—" : `${(ms / 1000).toFixed(2)}s`);
 const PLACE = ["1st", "2nd", "3rd", "4th", "5th", "6th"];
@@ -57,11 +59,12 @@ export default function FriendsPage() {
         <MuteToggle />
       </div>
 
-      <div className="grid grid-cols-2 rounded-2xl bg-white/5 p-1 ring-1 ring-white/10" role="tablist">
+      <div className="grid grid-cols-3 rounded-2xl bg-white/5 p-1 ring-1 ring-white/10" role="tablist">
         {(
           [
             ["board", "🏆 Leaderboard"],
             ["history", "📜 History"],
+            ["badges", "🎖️ Badges"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -69,14 +72,14 @@ export default function FriendsPage() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`rounded-xl py-2.5 text-sm font-black transition ${tab === id ? "bg-white text-ink" : "text-white/60"}`}
+            className={`rounded-xl py-2.5 text-xs font-black sm:text-sm transition ${tab === id ? "bg-white text-ink" : "text-white/60"}`}
           >
             {label}
           </button>
         ))}
       </div>
 
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+      {tab !== "badges" && <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
         {[{ id: "all", emoji: "✨", name: "All" }, ...TOPICS].map((t) => (
           <button
             key={t.id}
@@ -88,12 +91,14 @@ export default function FriendsPage() {
             {t.emoji} {t.name}
           </button>
         ))}
-      </div>
+      </div>}
 
       {tab === "board" ? (
         <Leaderboard rows={rows} myKeys={myKeys} topic={topic} online={Boolean(loaded?.online)} />
-      ) : (
+      ) : tab === "history" ? (
         <History records={history} myKeys={myKeys} />
+      ) : (
+        <Badges records={mine} />
       )}
     </div>
   );
@@ -206,6 +211,45 @@ function History({ records, myKeys }: { records: GameRecord[]; myKeys: Set<strin
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function Badges({ records }: { records: GameRecord[] }) {
+  const progress = useProgress();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const badges = useMemo(() => myBadges(records), [records, progress]);
+  const earned = badges.filter((b) => b.earned).length;
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-xs font-semibold text-white/50">
+        {earned} of {badges.length} unlocked. Badges count the games saved since this feature arrived, plus your topic levels.
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        {badges.map((b, i) => (
+          <motion.div
+            key={b.id}
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: Math.min(i, 12) * 0.03 }}
+            className={`rounded-2xl p-3 ring-1 ${b.earned ? "bg-gradient-to-br from-amber-300/20 to-violet-400/20 ring-amber-200/40" : "bg-panel ring-white/10"}`}
+          >
+            <div className={`text-3xl ${b.earned ? "" : "opacity-30 grayscale"}`}>{b.emoji}</div>
+            <div className={`mt-1 text-sm font-black ${b.earned ? "" : "text-white/60"}`}>{b.name}</div>
+            <div className="text-[11px] font-semibold text-white/50">{b.how}</div>
+            {b.progress && (
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+                <div className="h-full rounded-full bg-violet-400" style={{ width: `${(b.progress[0] / b.progress[1]) * 100}%` }} />
+              </div>
+            )}
+            {b.progress && (
+              <div className="mt-0.5 text-[10px] font-bold text-white/40">
+                {b.progress[0]}/{b.progress[1]}
+              </div>
+            )}
+          </motion.div>
+        ))}
+      </div>
     </div>
   );
 }

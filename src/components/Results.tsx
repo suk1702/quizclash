@@ -13,6 +13,7 @@ import { markSeen } from "@/lib/seen";
 import { sfx } from "@/lib/sound";
 import { getSupabase } from "@/lib/supabase";
 import { Avatar } from "./Avatar";
+import { BadgeToasts } from "./BadgeToasts";
 import { AnimatedNumber } from "./AnimatedNumber";
 
 /** Match ids already credited, so re-renders never award XP twice. */
@@ -114,6 +115,8 @@ export function Results({ session, s, code, mode }: { session: MatchSession; s: 
           </div>
         </div>
       </div>
+
+      <BadgeToasts gameKey={s.matchId ?? ""} />
 
       <div className="grid grid-cols-3 gap-2 text-center">
         {[

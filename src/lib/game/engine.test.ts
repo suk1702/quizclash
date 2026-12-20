@@ -11,6 +11,7 @@ import { pickMatchQuestions, roundPlan, MIXED_PLAN, type SeenMap } from "./selec
 import { TOPICS } from "../data/topics.ts";
 import type { Question } from "./types.ts";
 import { existsSync } from "node:fs";
+import { badgeStatus } from "./badges.ts";
 import { duelRecord, isWin, leaderboard, mergeRecords, type GameRecord, type RecordPlayer } from "./record.ts";
 
 const q: Question = { id: "x", topicId: "t", difficulty: "easy", prompt: "?", options: ["a", "b", "c", "d"], answer: 2 };
@@ -639,4 +640,22 @@ test("mergeRecords keeps one copy per game, newest first", () => {
   const b = { ...a, selfKey: "b", playedAt: 12 };
   const merged = mergeRecords([a], [b, rec("y", "bot", ["science"], [rp("a", 1, 0)], 11)]);
   assert.deepEqual(merged.map((r) => [r.id, r.playedAt]), [["x", 12], ["y", 11]]);
+});
+
+test("badges: earned from your own games and topic levels", () => {
+  const ids = ["movies", "science"];
+  const none = badgeStatus([], {}, ids);
+  assert.ok(none.every((b) => !b.earned));
+  assert.deepEqual(none.find((b) => b.id === "explorer")!.progress, [0, 2]);
+  const games = [
+    rec("1", "bot", ["movies"], [rp("a", 140, 0, { correct: 7, fastestMs: 800 }), rp("bot", 0, 1, { bot: true })], 1),
+    { ...rec("2", "friend", ["science"], [rp("a", 90, 0, { powers: 3, streak: 5 }), rp("b", 80, 1)], 2), difficulty: "hard" },
+    { ...rec("3", "friend", ["science"], [rp("a", 90, 0), rp("c", 90, 1)], 3), sudden: true },
+    { ...rec("4", "night", ["movies", "science"], [rp("d", 300, 0), rp("a", 200, 1), rp("b", 100, 2)], 4), selfKey: "a" },
+  ];
+  const got = new Set(badgeStatus(games, { movies: 1200 }, ids).filter((b) => b.earned).map((b) => b.id));
+  for (const id of ["first-win", "friend-win", "perfect", "streak5", "lightning", "clutch", "big-brain", "power-player", "hat-trick", "social", "explorer", "buff"]) {
+    assert.ok(got.has(id), id);
+  }
+  for (const id of ["night-champ", "regular", "grandmaster"]) assert.ok(!got.has(id), id);
 });
