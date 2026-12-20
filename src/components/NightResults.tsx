@@ -7,6 +7,8 @@ import { playerColor } from "@/lib/colors";
 import { applySudden, nightStats, standings } from "@/lib/game/night";
 import type { MatchSession, MatchState } from "@/lib/game/session";
 import { creditedXp } from "@/lib/nightCredit";
+import { nightRecord } from "@/lib/game/record";
+import { saveRecord } from "@/lib/history";
 import { sfx } from "@/lib/sound";
 import { Avatar } from "./Avatar";
 import { AnimatedNumber } from "./AnimatedNumber";
@@ -28,6 +30,7 @@ export function NightResults({ session, s }: { session: MatchSession; s: MatchSt
   const othersActive = s.players.some((p) => p.id !== s.selfId && !s.left.includes(p.id));
 
   useEffect(() => {
+    if (s.results.length > 0) saveRecord(nightRecord(s), s.players.find((p) => p.id === s.selfId)?.uid ?? null);
     if (myRow?.rank === 0) sfx.win();
     else if ((myRow?.rank ?? 9) <= 2) sfx.correct();
     else sfx.lose();

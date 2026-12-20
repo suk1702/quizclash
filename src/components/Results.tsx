@@ -6,6 +6,8 @@ import { getTopic } from "@/lib/data/topics";
 import { levelProgress, titleForLevel, unlockedTitles } from "@/lib/game/levels";
 import { outcomeFor, playerStats, xpForMatch } from "@/lib/game/scoring";
 import type { MatchSession, MatchState } from "@/lib/game/session";
+import { duelRecord } from "@/lib/game/record";
+import { saveRecord } from "@/lib/history";
 import { recordMatch, type TopicProgress } from "@/lib/progress";
 import { markSeen } from "@/lib/seen";
 import { sfx } from "@/lib/sound";
@@ -64,6 +66,7 @@ export function Results({ session, s, code, mode }: { session: MatchSession; s: 
       me?.uid ?? null,
     );
     saveMatchHistory(s, code, mine.score, theirs?.score ?? 0);
+    saveRecord(duelRecord(s), me?.uid ?? null);
     if (outcome === "win") sfx.win();
     else if (outcome === "loss") sfx.lose();
     else sfx.correct();

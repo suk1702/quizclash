@@ -37,6 +37,7 @@ Tip: to try the friend flow locally, click **Challenge a Friend** and open the i
 - **Sudden death:** if a match (or the end of a quiz night) is tied for first, the tied players get up to 3 extra hard questions. The first fastest correct answer wins; if nobody gets any right, it's a shared win. Sudden-death questions don't add points.
 - **📸 Picture Quiz:** every match has 2 flags, 2 logos, 2 landmark photos and 1 emoji puzzle. Pictures never show the answer (no brand names in logos, no country names in flags, file names are hashes). **Movies** also includes Bollywood emoji puzzles ("Which Bollywood film is this? 🚂🌻💑").
 - **Topics:** Movies, Geography, Science, Pop Music, 📸 Picture Quiz, General Knowledge, Food & Drink, History, Sports and Animals. Sports skips questions about one country's leagues (NFL, NHL, NBA, baseball) so it stays global.
+- **🏆 Friends & history** (link on the home screen): a leaderboard of everyone you've played with (wins, win rate, accuracy, fastest answer; overall or per topic) and a list of your past games. Every player saves their own copy of each game; online you can read the games of anyone who shares a game with you, so strangers can't see yours. Bot practice shows in your history but not on the leaderboard.
 - Levels: L2 at 100 XP, L5 at 1,000, L10 at 4,500. Titles: Rookie (1) → Curious Mind → Quiz Kid → Know-It-Some → **Trivia Buff (5)** → Fact Hunter → Brainiac → Scholar → Mastermind → **Grandmaster (10)** → Living Legend (15) → The Oracle (20).
 
 ### Quiz night (3–6 players)
@@ -54,7 +55,7 @@ Both services have free tiers that need no credit card and comfortably cover a g
 
 ### 1. Supabase (≈5 minutes)
 1. Create a project at [supabase.com](https://supabase.com) (Free plan).
-2. **SQL Editor** → paste and run, in order: `supabase/migrations/0001_init.sql`, `supabase/migrations/0002_difficulty_and_seen.sql`, `supabase/migrations/0003_picture_quiz.sql`, `supabase/migrations/0004_more_topics.sql`, then `supabase/seed.sql` (each as a new snippet). Tip on a Mac: `pbcopy < supabase/migrations/0001_init.sql` copies a file to the clipboard.
+2. **SQL Editor** → paste and run, in order: `supabase/migrations/0001_init.sql`, `supabase/migrations/0002_difficulty_and_seen.sql`, `supabase/migrations/0003_picture_quiz.sql`, `supabase/migrations/0004_more_topics.sql`, `supabase/migrations/0005_game_history.sql`, then `supabase/seed.sql` (each as a new snippet). Tip on a Mac: `pbcopy < supabase/migrations/0001_init.sql` copies a file to the clipboard.
 3. **Authentication → Sign In / Providers** → enable **Allow anonymous sign-ins**.
 4. **Project Settings → API** (or the **Connect** button): copy the Project URL and the `anon` / publishable key.
 5. `cp .env.example .env.local` and fill both values in. Restart `npm run dev`.
@@ -97,6 +98,7 @@ supabase/
   migrations/0002_difficulty_and_seen.sql   question difficulty + seen_questions
   migrations/0003_picture_quiz.sql   Picture Quiz topic
   migrations/0004_more_topics.sql    Food, History, Sports, Animals topics
+  migrations/0005_game_history.sql   match history + friends leaderboard
   seed.sql                   starter questions (generated)
 ```
 

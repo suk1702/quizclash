@@ -11,6 +11,7 @@ import { pickMatchQuestions, roundPlan, MIXED_PLAN, type SeenMap } from "./selec
 import { TOPICS } from "../data/topics.ts";
 import type { Question } from "./types.ts";
 import { existsSync } from "node:fs";
+import { duelRecord, isWin, leaderboard, mergeRecords, type GameRecord, type RecordPlayer } from "./record.ts";
 
 const q: Question = { id: "x", topicId: "t", difficulty: "easy", prompt: "?", options: ["a", "b", "c", "d"], answer: 2 };
 const localQuestionsFor = starterQuestionsFor;
@@ -585,8 +586,57 @@ test("duel on hard: power-ups count, a tie goes to sudden death, fastest correct
     assert.deepEqual(hs.sudden, { players: ["h", "g"], winner: "g" });
     assert.deepEqual(gs.sudden, hs.sudden);
     assert.equal(playerStats("g", hs.history, hs.questions).answered, 7, "sudden death isn't counted in stats");
+    // Game record: both copies share the id; the sudden-death winner places first.
+    const hr = duelRecord(hs, 1000);
+    const gr = duelRecord(gs, 2000);
+    assert.equal(hr.id, gr.id);
+    assert.equal(hr.mode, "friend");
+    assert.notEqual(hr.selfKey, gr.selfKey);
+    assert.ok(hr.sudden);
+    const g = hr.players.find((p) => p.name === gr.players.find((x) => x.key === gr.selfKey)!.name)!;
+    assert.equal(g.place, 0);
+    assert.equal(g.powers, 3, "double + freeze + 50:50");
+    assert.ok(isWin(hr, g.key));
+    assert.equal(hr.players.find((p) => p !== g)!.powers, 1);
     host.close(); guest.close();
   } finally {
     mock.timers.reset();
   }
+});
+
+// ---- history + friends leaderboard ----
+
+const rp = (key: string, score: number, place: number, extra: Partial<RecordPlayer> = {}): RecordPlayer => ({
+  key, name: key.toUpperCase(), bot: false, score, correct: 5, answered: 7, fastestMs: 1500, place, powers: 0, streak: 3, ...extra,
+});
+const rec = (id: string, mode: GameRecord["mode"], topics: string[], players: RecordPlayer[], playedAt = 1): GameRecord => ({
+  id, mode, topics, difficulty: "mixed", playedAt, players, selfKey: players[0].key, sudden: false, forfeit: false,
+});
+
+test("leaderboard: wins between people, bots and draws don't count as wins, topic filter", () => {
+  const records = mergeRecords([
+    rec("1", "friend", ["movies"], [rp("a", 120, 0), rp("b", 90, 1)], 5),
+    rec("2", "friend", ["science"], [rp("a", 80, 1), rp("b", 100, 0, { fastestMs: 900 })], 4),
+    rec("3", "night", ["movies", "sports"], [rp("c", 300, 0), rp("a", 250, 1), rp("b", 200, 2)], 3),
+    rec("4", "bot", ["movies"], [rp("a", 150, 0), rp("bot", 60, 1, { bot: true })], 2),
+    rec("5", "friend", ["movies"], [rp("a", 100, 0), rp("b", 100, 0)], 1),
+  ]);
+  const all = leaderboard(records);
+  // Equal wins: the higher win rate goes first (c: 1 of 1).
+  assert.deepEqual(all.map((r) => [r.key, r.games, r.wins]), [["c", 1, 1], ["a", 4, 1], ["b", 4, 1]]);
+  const b = all.find((r) => r.key === "b")!;
+  assert.equal(b.fastestMs, 900);
+  assert.equal(b.winRate, 25);
+  assert.equal(b.accuracy, 71);
+  assert.ok(!all.some((r) => r.key === "bot"), "bots are left out");
+  const movies = leaderboard(records, "movies");
+  assert.deepEqual(movies.map((r) => [r.key, r.games, r.wins]), [["a", 2, 1], ["b", 2, 0]]);
+  assert.equal(movies[0].bestScore, 120);
+});
+
+test("mergeRecords keeps one copy per game, newest first", () => {
+  const a = rec("x", "friend", ["movies"], [rp("a", 1, 0), rp("b", 0, 1)], 10);
+  const b = { ...a, selfKey: "b", playedAt: 12 };
+  const merged = mergeRecords([a], [b, rec("y", "bot", ["science"], [rp("a", 1, 0)], 11)]);
+  assert.deepEqual(merged.map((r) => [r.id, r.playedAt]), [["x", 12], ["y", 11]]);
 });

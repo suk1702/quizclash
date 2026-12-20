@@ -1,5 +1,6 @@
 "use client";
 import { motion } from "framer-motion";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MuteToggle } from "@/components/MuteToggle";
@@ -96,12 +97,17 @@ export default function Home() {
         <MuteToggle />
       </div>
 
-      <button
-        onClick={() => setEditingName(true)}
-        className="-mt-2 self-start text-left text-sm font-semibold text-white/60"
-      >
-        Playing as <span className="font-black text-white">{name}</span> <span className="underline">change</span>
-      </button>
+      <div className="-mt-2 flex items-center justify-between gap-3">
+        <button onClick={() => setEditingName(true)} className="min-w-0 truncate text-left text-sm font-semibold text-white/60">
+          Playing as <span className="font-black text-white">{name}</span> <span className="underline">change</span>
+        </button>
+        <Link
+          href="/friends"
+          className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs font-black ring-1 ring-white/15 transition hover:bg-white/20"
+        >
+          🏆 Friends &amp; history
+        </Link>
+      </div>
 
       <section>
         <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-white/50">Pick a topic</h2>
