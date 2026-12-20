@@ -4,7 +4,11 @@ export type TopicId =
   | "science"
   | "pop-music"
   | "pictures"
-  | "general";
+  | "general"
+  | "food"
+  | "history"
+  | "sports"
+  | "animals";
 
 export interface Topic {
   id: TopicId;
@@ -102,6 +106,38 @@ export const TOPICS: Topic[] = [
     tagline: "A bit of everything",
     gradient: "from-amber-400 to-yellow-300",
     accent: "#fbbf24",
+  },
+  {
+    id: "food",
+    name: "Food & Drink",
+    emoji: "🍕",
+    tagline: "Cuisines of the world",
+    gradient: "from-orange-500 to-red-400",
+    accent: "#fb923c",
+  },
+  {
+    id: "history",
+    name: "History",
+    emoji: "🏛️",
+    tagline: "Empires, wars & legends",
+    gradient: "from-stone-500 to-amber-600",
+    accent: "#d6a35c",
+  },
+  {
+    id: "sports",
+    name: "Sports",
+    emoji: "⚽",
+    tagline: "Cricket, football & more",
+    gradient: "from-lime-500 to-green-500",
+    accent: "#84cc16",
+  },
+  {
+    id: "animals",
+    name: "Animals",
+    emoji: "🐾",
+    tagline: "Wild facts from the wild",
+    gradient: "from-teal-500 to-cyan-400",
+    accent: "#2dd4bf",
   },
 ];
 

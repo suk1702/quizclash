@@ -18,10 +18,13 @@ const IMPORTED: Record<string, () => Promise<{ default: ImportedRow[] }>> = {
   science: () => import("./opentdb/science.ts"),
   "pop-music": () => import("./opentdb/pop-music.ts"),
   general: () => import("./opentdb/general.ts"),
+  history: () => import("./opentdb/history.ts"),
+  sports: () => import("./opentdb/sports.ts"),
+  animals: () => import("./opentdb/animals.ts"),
 };
 
 /**
- * Hand-written Indian packs, also loaded on demand. Each gets its own id prefix
+ * Hand-written packs (Indian music/film, plus food, sports and animals), also loaded on demand. Each gets its own id prefix
  * and tag (see `mix` in topics.ts for how tags are balanced within a match).
  */
 const DESI: Record<string, { prefix: string; tag: string; load: () => Promise<DesiPack> }[]> = {
@@ -30,6 +33,10 @@ const DESI: Record<string, { prefix: string; tag: string; load: () => Promise<De
     { prefix: "bm", tag: "bollywood-music", load: () => import("./desi/bollywood-music.ts") },
     { prefix: "pj", tag: "punjabi", load: () => import("./desi/punjabi.ts") },
   ],
+  // Hand-written global packs (no tag label shown; they aren't balanced by tag).
+  food: [{ prefix: "fd", tag: "food", load: () => import("./extra/food.ts") }],
+  sports: [{ prefix: "sp", tag: "sports", load: () => import("./extra/sports.ts") }],
+  animals: [{ prefix: "an", tag: "animals", load: () => import("./extra/animals.ts") }],
 };
 
 /** Tag for the starter + Open Trivia DB questions of a topic, where the topic is balanced by tag. */

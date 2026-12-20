@@ -58,9 +58,9 @@ test("levels and titles", () => {
 
 test("starter questions: 15 well-formed questions per text topic", () => {
   assert.equal(STARTER_QUESTIONS.length, 75);
-  for (const t of TOPICS.filter((x) => x.id !== "pictures")) {
-    const qs = localQuestionsFor(t.id);
-    assert.equal(qs.length, 15, t.id);
+  for (const t of ["movies", "geography", "science", "pop-music", "general"]) {
+    const qs = localQuestionsFor(t);
+    assert.equal(qs.length, 15, t);
     for (const item of qs) {
       assert.equal(item.options.length, 4);
       assert.equal(new Set(item.options).size, 4, `duplicate options: ${item.prompt}`);

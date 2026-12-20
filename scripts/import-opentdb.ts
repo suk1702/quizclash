@@ -6,6 +6,7 @@
 //   npm run questions:import                 # download fresh (~7 min, API allows 1 request / 5 s)
 //   npm run questions:import -- --from DIR   # re-clean previously downloaded <topic>-<difficulty>.json files
 //   npm run questions:import -- --save DIR   # also keep the raw downloads in DIR
+//   npm run questions:import -- --only a,b   # just these topics
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { STARTER_QUESTIONS } from "../src/lib/data/questions.ts";
@@ -17,6 +18,9 @@ const CATEGORIES: Record<string, number> = {
   science: 17, // Science & Nature
   "pop-music": 12, // Entertainment: Music
   general: 9, // General Knowledge
+  history: 23,
+  sports: 21,
+  animals: 27,
 };
 const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];
 
@@ -30,6 +34,8 @@ interface RawQuestion {
 const args = process.argv.slice(2);
 const fromDir = args.includes("--from") ? args[args.indexOf("--from") + 1] : null;
 const saveDir = args.includes("--save") ? args[args.indexOf("--save") + 1] : null;
+/** --only history,sports : import just these topics. */
+const only = args.includes("--only") ? args[args.indexOf("--only") + 1].split(",") : null;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function getJson(url: string): Promise<any> {
@@ -78,6 +84,11 @@ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const TIME_SENSITIVE =
   /\b(as of|currently|latest|most recent|newest|recently|this year|last year|so far|to date|right now|at the moment|upcoming|is set to|will be)\b|\bcurrent (president|prime|champion|world|record|holder|ceo|leader|king|queen|monarch|pope|members?|owner|team)\b|highest[- ]grossing|best[- ]selling|most (subscribed|viewed|streamed|followed|downloaded|liked|watched)/i;
 const BAD_OPTION = /^(all|none|both|neither) of (the )?(above|these|them)$|^all of the above$|^none of the above$/i;
+/** Questions that only make sense to fans of one country's leagues (the game is meant to be global). */
+const REGIONAL: Record<string, RegExp> = {
+  sports:
+    /\b(NFL|NHL|NBA|MLB|NCAA|Super Bowl|Stanley Cup|Hart Trophy|baseball|American football|Major League|pitch(ed|er|es)?|Nordiques|Original Six|quarterback|touchdown|LeBron|Drew Brees|Gretzky|World Series)\b/i,
+};
 const NEEDS_MEDIA = /\b(pictured|this image|this picture|shown here|this logo|this flag|in the image)\b/i;
 
 /** Hand-reviewed questions to leave out (outdated or doubtful), matched by prompt prefix. */
@@ -115,6 +126,7 @@ function clean(topic: string, raw: RawQuestion[], seenPrompts: Set<string>) {
     else if (TIME_SENSITIVE.test(prompt)) drop("time-sensitive");
     else if (EXCLUDE.some((x) => prompt.startsWith(x))) drop("hand-excluded");
     else if (NEEDS_MEDIA.test(prompt)) drop("needs an image");
+    else if (REGIONAL[topic]?.test(prompt + " " + options.join(" "))) drop("one-country league");
     else if (seenPrompts.has(norm(prompt))) drop("duplicate question");
     else {
       seenPrompts.add(norm(prompt));
@@ -139,6 +151,7 @@ if (saveDir) mkdirSync(saveDir, { recursive: true });
 const summary: string[] = [];
 
 for (const [topic, category] of Object.entries(CATEGORIES)) {
+  if (only && !only.includes(topic)) continue;
   const seenPrompts = new Set(STARTER_QUESTIONS.filter((q) => q.topicId === topic).map((q) => norm(q.prompt)));
   let raw: RawQuestion[] = [];
   for (const d of DIFFICULTIES) {
