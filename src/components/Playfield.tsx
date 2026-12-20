@@ -5,11 +5,13 @@ import { TAG_LABEL, getTopic } from "@/lib/data/topics";
 import { playerColor } from "@/lib/colors";
 import { standings } from "@/lib/game/night";
 import type { MatchSession, MatchState } from "@/lib/game/session";
-import { isDoubleRound, pointsFor, totalScore } from "@/lib/game/scoring";
-import { QUESTION_MS, TOTAL_ROUNDS } from "@/lib/game/types";
+import { isDoubleRound, pointsFor, suddenWinner, totalScore } from "@/lib/game/scoring";
+import { fiftyHidden, timeLimitFor } from "@/lib/game/powers";
+import { QUESTION_MS, SUDDEN_ROUNDS, TOTAL_ROUNDS } from "@/lib/game/types";
 import { sfx } from "@/lib/sound";
 import { Avatar } from "./Avatar";
 import { Leaderboard } from "./Leaderboard";
+import { PowerBar, PowerToasts } from "./PowerBar";
 import { QuestionMedia, usePreloadMedia } from "./QuestionMedia";
 import { RoundIntro } from "./RoundIntro";
 import { ScoreHeader } from "./ScoreHeader";
@@ -37,7 +39,15 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
   const q = s.questions[s.round];
   usePreloadMedia(s.questions);
   const intro = now < s.roundStartAt;
-  const remaining = Math.max(0, Math.min(QUESTION_MS, QUESTION_MS - (now - s.roundStartAt)));
+  // Freeze can shorten our clock below 10 seconds.
+  const limit = timeLimitFor(s.selfId, s.powerLog);
+  const remaining = Math.max(0, Math.min(limit, limit - (now - s.roundStartAt)));
+  const sudden = s.round >= TOTAL_ROUNDS;
+  const playing = !sudden || Boolean(s.sudden?.players.includes(s.selfId));
+  const suddenNames = (s.sudden?.players ?? []).map((id) => s.players.find((p) => p.id === id)?.name ?? "?");
+  const usedFifty = s.powerLog.some((u) => u.from === s.selfId && u.power === "fifty");
+  const hidden = q && usedFifty && !s.revealed ? fiftyHidden(q, s.selfId) : [];
+  const powersOn = !sudden && playing && (s.difficulty === "hard" || s.difficulty === "mixed");
   const myPick = s.pending[s.selfId];
   const oppPick = opp ? s.pending[opp.id] : undefined;
   const myScore = totalScore(s.selfId, s.history, s.questions);
@@ -61,6 +71,16 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
     else sfx.roundStart();
   }, [s.round, s.matchId]);
 
+  const lastPowers = useRef(0);
+  useEffect(() => {
+    const n = s.powerLog.length;
+    if (n > lastPowers.current) {
+      const u = s.powerLog[n - 1];
+      if (u.from !== s.selfId) (u.power === "freeze" ? sfx.freeze : sfx.power)();
+    }
+    lastPowers.current = n;
+  }, [s.powerLog, s.selfId]);
+
   useEffect(() => {
     if (!s.revealed || !q) return;
     const mine = s.history[s.round]?.[s.selfId];
@@ -75,7 +95,21 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
 
   const answeredOthers = othersActive.filter((p) => s.pending[p.id]).length;
   let status: string | null = null;
-  if (s.revealed) {
+  const suddenDone = sudden && s.revealed ? suddenWinner(s.history, s.questions, s.sudden?.players ?? []) : null;
+  if (sudden) {
+    if (s.revealed) {
+      const who = s.players.find((p) => p.id === suddenDone)?.name;
+      status = suddenDone
+        ? suddenDone === s.selfId
+          ? "🏆 You win the sudden death!"
+          : `🏆 ${who} wins the sudden death!`
+        : s.round + 1 >= TOTAL_ROUNDS + SUDDEN_ROUNDS
+          ? "Still tied: it's a shared win!"
+          : "Nobody got it. Next question…";
+    } else if (!playing) status = `Watching: ${suddenNames.join(" vs ")}`;
+    else if (myPick) status = "Locked in…";
+    else if (!intro) status = "Fastest correct answer wins!";
+  } else if (s.revealed) {
     status = myPick?.choice === null ? "Time's up!" : myPoints > 0 ? "Correct!" : "Not quite!";
   } else if (night) {
     if (myPick && answeredOthers < othersActive.length) status = `Waiting for ${othersActive.length - answeredOthers} more…`;
@@ -91,7 +125,14 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
   return (
     <div className="flex flex-1 flex-col gap-4">
       <AnimatePresence>
-        {intro && <RoundIntro round={s.round} topic={topic} night={night ? { set: s.set, sets: s.sets } : undefined} />}
+        {intro && (
+          <RoundIntro
+            round={s.round}
+            topic={topic}
+            night={night ? { set: s.set, sets: s.sets } : undefined}
+            sudden={sudden ? suddenNames : undefined}
+          />
+        )}
       </AnimatePresence>
 
       {night ? (
@@ -113,8 +154,14 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
             </span>
           </div>
           <div className="text-lg font-black">
-            {night ? `R${s.set + 1}/${s.sets} · Q${s.round + 1}` : `Round ${s.round + 1}`}
-            <span className="text-white/40">/{TOTAL_ROUNDS}</span>
+            {sudden ? (
+              <span className="text-amber-300">⚡ Sudden death</span>
+            ) : (
+              <>
+                {night ? `R${s.set + 1}/${s.sets} · Q${s.round + 1}` : `Round ${s.round + 1}`}
+                <span className="text-white/40">/{TOTAL_ROUNDS}</span>
+              </>
+            )}
             {double && <span className="ml-2 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-black text-ink">×2</span>}
           </div>
         </div>
@@ -145,13 +192,17 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
             )}
           </div>
 
+          <PowerToasts s={s} />
+
           <div className="grid gap-3">
             {q.options.map((opt, i) => {
               const isCorrect = i === q.answer;
               const mine = myPick?.choice === i;
               const pickedBy = s.revealed ? others.filter((p) => s.pending[p.id]?.choice === i) : [];
               const theirs = pickedBy.length > 0;
+              const gone = hidden.includes(i);
               let cls = "bg-white/10 hover:bg-white/15 ring-white/10";
+              if (gone) cls = "bg-white/5 ring-white/5 opacity-25 line-through";
               if (!s.revealed && mine) cls = "bg-violet-500/40 ring-violet-300";
               if (s.revealed) {
                 if (isCorrect) cls = "bg-good ring-green-300 text-white";
@@ -162,7 +213,7 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
                 <motion.button
                   key={i}
                   type="button"
-                  disabled={intro || Boolean(myPick) || s.revealed || remaining <= 0}
+                  disabled={intro || Boolean(myPick) || s.revealed || remaining <= 0 || !playing || gone}
                   onClick={() => {
                     sfx.tap();
                     session.answer(i);
@@ -186,6 +237,10 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
             })}
           </div>
 
+          {powersOn && (
+            <PowerBar session={session} s={s} canAct={!intro && !myPick && !s.revealed && remaining > 0} />
+          )}
+
           <div className="flex min-h-12 items-center justify-center gap-3">
             <AnimatePresence mode="wait">
               {status && (
@@ -199,12 +254,12 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
                   } text-lg`}
                 >
                   {status}
-                  {s.revealed && night && (
+                  {s.revealed && night && !sudden && (
                     <span className="ml-3 text-sm font-bold text-white/70">
                       You <span className="text-me">+{myPoints}</span>
                     </span>
                   )}
-                  {s.revealed && !night && (
+                  {s.revealed && !night && !sudden && (
                     <span className="ml-3 text-sm font-bold text-white/70">
                       You <span className="text-me">+{myPoints}</span> · {opp?.name ?? "Opp"}{" "}
                       <span className="text-opp">+{oppPoints}</span>

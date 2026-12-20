@@ -459,3 +459,134 @@ test("movies: Bollywood emoji puzzles count as Bollywood", async () => {
   assert.ok(emoji.length >= 30);
   assert.ok(emoji.every((q) => q.tag === "bollywood" && q.topicId === "movies"));
 });
+
+// ---- power-ups ----
+
+import { fiftyHidden, powerBlockReason, timeLimitFor } from "./powers.ts";
+import { planBotPowers } from "./bot.ts";
+import { suddenWinner, pointsFor as pts } from "./scoring.ts";
+
+const hardQ: Question = { ...q, id: "h1", difficulty: "hard" };
+
+test("power-ups: hard questions only, once each per set, no Double on the final round", () => {
+  assert.equal(powerBlockReason("double", "me", q, 0, [], []), "Hard questions only");
+  assert.equal(powerBlockReason("double", "me", hardQ, 0, [], []), null);
+  assert.equal(powerBlockReason("double", "me", hardQ, 6, [], []), "Not on the double-points round");
+  assert.equal(powerBlockReason("freeze", "me", hardQ, 6, [], []), null);
+  const history = [{ me: { choice: 2, ms: 900, powers: ["fifty" as const] } }];
+  assert.equal(powerBlockReason("fifty", "me", hardQ, 1, history, []), "Already used");
+  assert.equal(powerBlockReason("fifty", "you", hardQ, 1, history, []), null, "the other player still has theirs");
+  assert.equal(powerBlockReason("freeze", "me", hardQ, 1, [], [{ from: "me", power: "freeze", atMs: 500 }]), "Already used");
+  assert.equal(powerBlockReason("freeze", "me", hardQ, 7, [], []), "Not now", "not in sudden death");
+});
+
+test("power-ups: Double doubles points, 50:50 hides two wrong answers, Freeze cuts 3s", () => {
+  assert.equal(pts({ choice: 2, ms: 900 }, hardQ, 0), 20);
+  assert.equal(pts({ choice: 2, ms: 900, powers: ["double"] }, hardQ, 0), 40);
+  assert.equal(pts({ choice: 1, ms: 900, powers: ["double"] }, hardQ, 0), 0, "wrong is still 0");
+  const hidden = fiftyHidden(hardQ, "me");
+  assert.equal(hidden.length, 2);
+  assert.ok(!hidden.includes(hardQ.answer));
+  assert.deepEqual(fiftyHidden(hardQ, "me"), hidden, "stable");
+  assert.equal(timeLimitFor("me", []), 10_000);
+  assert.equal(timeLimitFor("me", [{ from: "you", power: "freeze", atMs: 2000 }]), 7000);
+  assert.equal(timeLimitFor("you", [{ from: "you", power: "freeze", atMs: 2000 }]), 10_000, "doesn't freeze yourself");
+  assert.equal(timeLimitFor("me", [{ from: "you", power: "freeze", atMs: 8500 }]), 9500, "always 1s after it lands");
+});
+
+test("bots use power-ups only on hard questions, and Double only when right", () => {
+  for (let i = 0; i < 200; i++) {
+    const easy = planBotPowers(q, 0, new Set(), 0.7, 3000, Math.random);
+    assert.equal(easy.uses.length, 0);
+    const hard = planBotPowers(hardQ, 2, new Set(), 0.7, 3000, Math.random);
+    if (hard.uses.some((u) => u.power === "double")) assert.equal(hard.choice, hardQ.answer);
+    assert.ok(hard.uses.every((u) => u.atMs < 3000), "before answering");
+    const last = planBotPowers(hardQ, 6, new Set(), 1, 3000, Math.random);
+    assert.ok(!last.uses.some((u) => u.power === "double"));
+  }
+});
+
+// ---- sudden death ----
+
+test("suddenWinner: fastest correct answer wins, nobody right means next question", () => {
+  const qs = [...Array(7).fill(hardQ), hardQ, hardQ];
+  const h = Array(7).fill({});
+  assert.equal(suddenWinner([...h, { a: { choice: 1, ms: 900 }, b: { choice: 0, ms: 800 } }], qs, ["a", "b"]), null);
+  assert.equal(
+    suddenWinner([...h, { a: { choice: 1, ms: 900 }, b: { choice: 0, ms: 800 } }, { a: { choice: 2, ms: 3000 }, b: { choice: 2, ms: 2500 } }], qs, ["a", "b"]),
+    "b",
+  );
+  assert.equal(suddenWinner([...h, { a: { choice: 2, ms: 4000 }, b: { choice: 1, ms: 800 } }], qs, ["a", "b"]), "a");
+});
+
+test("duel on hard: power-ups count, a tie goes to sudden death, fastest correct wins", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  let clock = 0;
+  try {
+    const [a, b] = createLoopbackPair(20);
+    const pool = fakePool(12);
+    const host = new MatchSession({
+      transport: a, self: { id: "h", name: "H", levels: {} }, role: "host", topicId: "general", difficulty: "hard",
+      loadQuestions: async () => pool, now: () => clock,
+    });
+    const guest = new MatchSession({
+      transport: b, self: { id: "g", name: "G", levels: {} }, role: "guest", topicId: "general", now: () => clock,
+    });
+    const tick = async (ms: number) => {
+      for (let i = 0; i < ms; i += 10) { clock += 10; mock.timers.tick(10); await Promise.resolve(); }
+    };
+    await host.connect();
+    await guest.connect();
+    await tick(200);
+    await host.startMatch();
+    const done = new Set<string>();
+    for (let step = 0; step < 20000 && host.getState().phase === "playing"; step++) {
+      const hs = host.getState();
+      const gs = guest.getState();
+      const t = clock - hs.roundStartAt;
+      // Round 2: the host was frozen on round 1; make sure that doesn't carry over.
+      const key = (who: string) => `${who}-${hs.round}`;
+      if (!hs.revealed && hs.questions[hs.round] && t >= 0) {
+        if (hs.round === 0 && t >= 500 && !done.has("hp")) {
+          done.add("hp");
+          host.usePower("double"); // both get it right, but the host's counts double...
+          guest.usePower("double"); // ...and so does the guest's, keeping it level
+        }
+        if (hs.round === 1 && t >= 300 && !done.has("gf")) {
+          done.add("gf");
+          guest.usePower("freeze"); // host now has 7s
+          guest.usePower("fifty");
+        }
+        const sudden = hs.round >= 7;
+        if (t >= (sudden ? 1500 : 1500) && !done.has(key("h"))) {
+          done.add(key("h"));
+          host.answer(hs.questions[hs.round].answer);
+        }
+        if (t >= (sudden ? 1200 : 1500) && gs.round === hs.round && !done.has(key("g"))) {
+          done.add(key("g"));
+          guest.answer(gs.questions[gs.round].answer);
+        }
+      }
+      await tick(10);
+    }
+    await tick(200); // let the guest receive the end
+    const hs = host.getState();
+    const gs = guest.getState();
+    assert.equal(hs.phase, "finished");
+    assert.equal(gs.phase, "finished");
+    // Equal 7-question scores, both with a Double on round 1.
+    const main = (id: string) => playerStats(id, hs.history, hs.questions).score;
+    assert.equal(main("h"), main("g"));
+    assert.equal(main("h"), 19 * 7 + 38, "Double counted once, final round doubled");
+    assert.deepEqual(hs.history[0].h.powers, ["double"]);
+    assert.deepEqual(hs.history[1].g.powers, ["freeze", "fifty"]);
+    // Sudden death: guest answered faster.
+    assert.equal(hs.history.length, 8);
+    assert.deepEqual(hs.sudden, { players: ["h", "g"], winner: "g" });
+    assert.deepEqual(gs.sudden, hs.sudden);
+    assert.equal(playerStats("g", hs.history, hs.questions).answered, 7, "sudden death isn't counted in stats");
+    host.close(); guest.close();
+  } finally {
+    mock.timers.reset();
+  }
+});

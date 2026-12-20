@@ -1,7 +1,9 @@
-import type { Msg, MsgOf, Outgoing } from "./protocol.ts";
+import type { Msg, MsgOf, Outgoing, SuddenResult } from "./protocol.ts";
 import type { Transport } from "../realtime/transport.ts";
-import type { RoundAnswers } from "./scoring.ts";
-import { BOT_FOR_DIFFICULTY, makeBotPlayer } from "./bot.ts";
+import { suddenWinner, type RoundAnswers } from "./scoring.ts";
+import { powerBlockReason, timeLimitFor, usedPowers, type PowerUse } from "./powers.ts";
+import { standings } from "./night.ts";
+import { BOT_FOR_DIFFICULTY, makeBotPlayer, planBotPowers } from "./bot.ts";
 import { mergeSeen, pickMatchQuestions, recentSeen, shuffleOptions, type SeenMap } from "./selection.ts";
 import { TOPICS, getTopic, type TagMix } from "../data/topics.ts";
 import {
@@ -13,11 +15,13 @@ import {
   PICK_MS,
   QUESTION_MS,
   REVEAL_MS,
+  SUDDEN_ROUNDS,
   TOTAL_ROUNDS,
   type Answer,
   type GameMode,
   type MatchDifficulty,
   type PlayerInfo,
+  type PowerId,
   type Question,
   type Role,
 } from "./types.ts";
@@ -52,6 +56,13 @@ export interface MatchState {
   pending: Record<string, Answer>;
   /** Authoritative answers per completed question, as revealed by the host. */
   history: RoundAnswers[];
+  /** Power-ups used so far on the current question. */
+  powerLog: PowerUse[];
+  /**
+   * Sudden death: set when the game ends in a tie for first. Questions from
+   * index TOTAL_ROUNDS on are tie-break questions only `players` answer.
+   */
+  sudden: SuddenResult | null;
   /** Quiz night: how many 7-question rounds ("sets") the night has. Duel: 1. */
   sets: number;
   /** Index of the current set. */
@@ -155,6 +166,8 @@ export class MatchSession {
       revealed: false,
       pending: {},
       history: [],
+      powerLog: [],
+      sudden: null,
       sets: mode === "night" ? DEFAULT_NIGHT_SETS : 1,
       set: 0,
       pickerId: null,
@@ -242,10 +255,30 @@ export class MatchSession {
   answer(choice: number | null) {
     const s = this.state;
     if (s.phase !== "playing" || s.revealed || !s.matchId || s.pending[s.selfId]) return;
+    if (!this.answersThisRound(s.selfId)) return;
     const elapsed = this.now() - s.roundStartAt;
     if (elapsed < 0 && choice !== null) return; // still on the intro card
-    const ms = choice === null ? QUESTION_MS : Math.round(Math.min(QUESTION_MS, Math.max(0, elapsed)));
+    const limit = timeLimitFor(s.selfId, s.powerLog);
+    if (choice !== null && elapsed > limit) choice = null; // frozen out
+    const ms = choice === null ? limit : Math.round(Math.min(limit, Math.max(0, elapsed)));
     this.broadcast({ t: "answer", matchId: s.matchId, round: s.round, answer: { choice, ms } });
+  }
+
+  /** Use a power-up on the current (hard) question, before answering it. */
+  usePower(power: PowerId) {
+    const s = this.state;
+    if (s.phase !== "playing" || s.revealed || !s.matchId || s.pending[s.selfId]) return;
+    const elapsed = this.now() - s.roundStartAt;
+    if (elapsed < 0 || elapsed > timeLimitFor(s.selfId, s.powerLog)) return;
+    if (powerBlockReason(power, s.selfId, s.questions[s.round], s.round, s.history, s.powerLog)) return;
+    this.broadcast({ t: "power", matchId: s.matchId, round: s.round, power, atMs: Math.round(elapsed) });
+  }
+
+  /** Whether `id` answers the current question (in sudden death, only the tied players do). */
+  answersThisRound(id: string): boolean {
+    const s = this.state;
+    if (s.round < TOTAL_ROUNDS) return true;
+    return Boolean(s.sudden?.players.includes(id));
   }
 
   requestRematch() {
@@ -337,6 +370,10 @@ export class MatchSession {
         return this.onAnswer(m);
       case "reveal":
         return this.onReveal(m);
+      case "power":
+        return this.onPower(m);
+      case "sudden":
+        return this.onSudden(m);
       case "end":
         return this.onEnd(m);
       case "rematch":
@@ -434,7 +471,9 @@ export class MatchSession {
       pickerId: m.pickerId,
       pickDeadline: this.now() + m.deadlineMs,
       // A new night starts from scratch.
-      ...(m.set === 0 ? { results: [], left: [], matchId: null, questions: [], history: [], peerLeft: false } : {}),
+      ...(m.set === 0
+        ? { results: [], left: [], matchId: null, questions: [], history: [], peerLeft: false, sudden: null }
+        : {}),
       rematchRequested: false,
       forfeitBy: null,
       error: null,
@@ -494,6 +533,8 @@ export class MatchSession {
       revealed: false,
       pending: {},
       history: [],
+      powerLog: [],
+      sudden: null,
       set,
       pickerId: null,
       results: set === 0 ? [] : this.state.results,
@@ -506,7 +547,7 @@ export class MatchSession {
   private onRound(m: MsgOf<"round">) {
     if (m.matchId !== this.state.matchId || this.state.phase !== "playing") return;
     const roundStartAt = this.now() + INTRO_MS;
-    this.set({ round: m.round, roundStartAt, revealed: false, pending: {} });
+    this.set({ round: m.round, roundStartAt, revealed: false, pending: {}, powerLog: [] });
 
     // Auto-submit a timeout for ourselves if we never answer.
     this.selfTimeout = this.later(() => this.answer(null), INTRO_MS + QUESTION_MS + 50);
@@ -521,14 +562,22 @@ export class MatchSession {
     const q = this.state.questions[round];
     if (!q) return;
     const skill = BOT_FOR_DIFFICULTY[this.state.difficulty];
-    for (const bot of this.active().filter((p) => p.isBot)) {
+    for (const bot of this.active().filter((p) => p.isBot && this.answersThisRound(p.id))) {
       const ms = Math.round(Math.min(QUESTION_MS - 300, skill.minMs + this.random() * (skill.maxMs - skill.minMs)));
-      const wrong = q.options.map((_, i) => i).filter((i) => i !== q.answer);
-      const choice = this.random() < skill.accuracy ? q.answer : wrong[Math.floor(this.random() * wrong.length)];
+      const used = usedPowers(bot.id, this.state.history, []);
+      const plan = planBotPowers(q, round, used, skill.accuracy, ms, this.random);
+      for (const use of plan.uses) {
+        this.later(() => {
+          const s = this.state;
+          if (s.matchId !== matchId || s.round !== round || s.revealed || s.pending[bot.id]) return;
+          if (powerBlockReason(use.power, bot.id, q, round, s.history, s.powerLog)) return;
+          this.broadcast({ t: "power", matchId, round, power: use.power, atMs: use.atMs }, bot.id);
+        }, INTRO_MS + use.atMs);
+      }
       this.later(() => {
         const s = this.state;
         if (s.matchId !== matchId || s.round !== round || s.revealed) return;
-        this.broadcast({ t: "answer", matchId, round, answer: { choice, ms } }, bot.id);
+        this.broadcast({ t: "answer", matchId, round, answer: { choice: plan.choice, ms } }, bot.id);
       }, INTRO_MS + ms);
     }
   }
@@ -536,7 +585,7 @@ export class MatchSession {
   private onAnswer(m: MsgOf<"answer">) {
     const s = this.state;
     if (m.matchId !== s.matchId || m.round !== s.round || s.revealed || s.pending[m.from]) return;
-    if (!s.players.some((p) => p.id === m.from)) return;
+    if (!s.players.some((p) => p.id === m.from) || !this.answersThisRound(m.from)) return;
     const pending = { ...s.pending, [m.from]: m.answer };
     this.set({ pending });
     if (m.from === s.selfId) this.cancel(this.selfTimeout);
@@ -546,7 +595,8 @@ export class MatchSession {
   /** Host: reveal as soon as everyone still playing has answered. */
   private maybeReveal() {
     const s = this.state;
-    if (this.isHost && s.phase === "playing" && !s.revealed && this.active().every((p) => s.pending[p.id])) this.reveal();
+    if (!this.isHost || s.phase !== "playing" || s.revealed) return;
+    if (this.active().filter((p) => this.answersThisRound(p.id)).every((p) => s.pending[p.id])) this.reveal();
   }
 
   /** Host: lock in the question and tell everyone. */
@@ -554,15 +604,95 @@ export class MatchSession {
     const s = this.state;
     if (!this.isHost || s.revealed || s.phase !== "playing" || !s.matchId) return;
     const answers: Record<string, Answer> = {};
-    for (const p of s.players) answers[p.id] = s.pending[p.id] ?? { choice: null, ms: QUESTION_MS };
+    for (const p of s.players) {
+      const limit = timeLimitFor(p.id, s.powerLog);
+      let a: Answer = s.pending[p.id] ?? { choice: null, ms: limit };
+      if (a.choice !== null && a.ms > limit) a = { choice: null, ms: limit }; // frozen out
+      const powers = s.powerLog.filter((u) => u.from === p.id).map((u) => u.power);
+      answers[p.id] = powers.length ? { ...a, powers } : { choice: a.choice, ms: a.ms };
+    }
     const matchId = s.matchId;
     const round = s.round;
     this.broadcast({ t: "reveal", matchId, round, answers });
     this.later(() => {
       if (this.state.matchId !== matchId || this.state.phase !== "playing") return;
       if (round + 1 < TOTAL_ROUNDS) this.broadcast({ t: "round", matchId, round: round + 1 });
-      else this.broadcast({ t: "end", matchId });
+      else void this.afterRound(matchId, round);
     }, REVEAL_MS);
+  }
+
+  /** Host, after the 7th question or a sudden-death question: end, or play (more) sudden death. */
+  private async afterRound(matchId: string, round: number) {
+    const s = this.state;
+    if (round >= TOTAL_ROUNDS && s.sudden) {
+      const winner = suddenWinner(s.history, s.questions, s.sudden.players);
+      if (winner || round + 1 >= TOTAL_ROUNDS + SUDDEN_ROUNDS) {
+        this.broadcast({ t: "end", matchId, sudden: { players: s.sudden.players, winner } });
+      } else {
+        await this.startSudden(matchId, round + 1, s.sudden.players);
+      }
+      return;
+    }
+    const tied = this.tiedForFirst();
+    if (tied.length >= 2) await this.startSudden(matchId, TOTAL_ROUNDS, tied);
+    else this.broadcast({ t: "end", matchId });
+  }
+
+  /** Host: players still here who share the top total, if this is the game's last set. */
+  private tiedForFirst(): string[] {
+    const s = this.state;
+    const active = this.active();
+    if (active.length < 2 || (this.isNight && s.set + 1 < s.sets)) return [];
+    const table = standings(active, [...s.results, { questions: s.questions, history: s.history }]);
+    return table.filter((r) => r.rank === 0).map((r) => r.player.id);
+  }
+
+  /** Host: pick a hard question this room hasn't played yet and start sudden-death round `round`. */
+  private async startSudden(matchId: string, round: number, players: string[]) {
+    const s = this.state;
+    const pool = this.opts.loadQuestions ? await this.opts.loadQuestions(s.topicId) : [];
+    if (this.closed || this.state.matchId !== matchId) return;
+    const usedIds = new Set(this.state.questions.map((q) => q.id));
+    const fresh = pool.filter((q) => !usedIds.has(q.id) && !(q.id in this.playedHere));
+    const candidates = [
+      fresh.filter((q) => q.difficulty === "hard"),
+      fresh,
+      pool.filter((q) => !usedIds.has(q.id)),
+    ].find((c) => c.length);
+    if (!candidates) {
+      this.broadcast({ t: "end", matchId, sudden: { players, winner: null } });
+      return;
+    }
+    const question = shuffleOptions(candidates[Math.floor(this.random() * candidates.length)], this.random);
+    this.playedHere[question.id] = Date.now();
+    this.broadcast({ t: "sudden", matchId, round, question, players });
+    this.later(() => this.broadcast({ t: "round", matchId, round }), 400);
+  }
+
+  private onSudden(m: MsgOf<"sudden">) {
+    const s = this.state;
+    if ((!this.isHost && m.from !== s.hostId) || m.matchId !== s.matchId || s.phase !== "playing") return;
+    const questions = s.questions.slice(0, m.round);
+    questions[m.round] = m.question;
+    this.set({ questions, sudden: { players: m.players, winner: null } });
+  }
+
+  private onPower(m: MsgOf<"power">) {
+    const s = this.state;
+    if (m.matchId !== s.matchId || m.round !== s.round || s.revealed || s.pending[m.from]) return;
+    if (!s.players.some((p) => p.id === m.from)) return;
+    if (powerBlockReason(m.power, m.from, s.questions[s.round], s.round, s.history, s.powerLog)) return;
+    const atMs = Math.max(0, Math.min(QUESTION_MS, Math.round(m.atMs)));
+    const powerLog = [...s.powerLog, { from: m.from, power: m.power, atMs }];
+    this.set({ powerLog });
+    // Someone froze us: time out at our new, earlier limit.
+    if (m.power === "freeze" && m.from !== s.selfId && !s.pending[s.selfId]) {
+      const left = s.roundStartAt + timeLimitFor(s.selfId, powerLog) - this.now();
+      const { matchId, round } = s;
+      this.later(() => {
+        if (this.state.matchId === matchId && this.state.round === round) this.answer(null);
+      }, Math.max(0, left) + 50);
+    }
   }
 
   private onReveal(m: MsgOf<"reveal">) {
@@ -579,13 +709,13 @@ export class MatchSession {
     const s = this.state;
     if (m.matchId !== s.matchId || s.phase !== "playing" || !s.matchId) return;
     const results = [...s.results, { matchId: s.matchId, topicId: s.topicId, questions: s.questions, history: s.history }];
-    const more = this.isNight && s.set + 1 < s.sets && this.active().length >= 2;
+    const more = this.isNight && s.set + 1 < s.sets && this.active().length >= 2 && !m.sudden;
     this.clearTimers();
     if (more) {
       this.set({ phase: "picking", results, pickerId: null });
       if (this.isHost) this.beginPick(s.set + 1);
     } else {
-      this.set({ phase: "finished", results, forfeitBy: null });
+      this.set({ phase: "finished", results, forfeitBy: null, sudden: m.sudden ?? null });
     }
   }
 

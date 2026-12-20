@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { getTopic } from "@/lib/data/topics";
 import { playerColor } from "@/lib/colors";
-import { nightStats, standings } from "@/lib/game/night";
+import { applySudden, nightStats, standings } from "@/lib/game/night";
 import type { MatchSession, MatchState } from "@/lib/game/session";
 import { creditedXp } from "@/lib/nightCredit";
 import { sfx } from "@/lib/sound";
@@ -19,7 +19,7 @@ const PODIUM = [
 ];
 
 export function NightResults({ session, s }: { session: MatchSession; s: MatchState }) {
-  const rows = useMemo(() => standings(s.players, s.results), [s.players, s.results]);
+  const rows = useMemo(() => applySudden(standings(s.players, s.results), s.sudden), [s.players, s.results, s.sudden]);
   const mine = useMemo(() => nightStats(s.selfId, s.results), [s.selfId, s.results]);
   const myRow = rows.find((r) => r.player.id === s.selfId);
   const xp = creditedXp(s.results.map((r) => r.matchId));
@@ -35,8 +35,12 @@ export function NightResults({ session, s }: { session: MatchSession; s: MatchSt
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.results.length]);
 
-  const headline =
-    winners.length > 1
+  const suddenWinner = s.sudden?.winner ? s.players.find((p) => p.id === s.sudden?.winner) : null;
+  const headline = suddenWinner
+    ? suddenWinner.id === s.selfId
+      ? "You win on sudden death!"
+      : `${suddenWinner.name} wins on sudden death!`
+    : winners.length > 1
       ? "It's a tie!"
       : winners[0]?.player.id === s.selfId
         ? "You win the night!"

@@ -46,7 +46,8 @@ export function Results({ session, s, code, mode }: { session: MatchSession; s: 
   const mine = useMemo(() => playerStats(s.selfId, s.history, s.questions), [s.selfId, s.history, s.questions]);
   const theirs = useMemo(() => (opp ? playerStats(opp.id, s.history, s.questions) : null), [opp, s.history, s.questions]);
   const forfeit = Boolean(opp && s.forfeitBy === opp.id);
-  const outcome = outcomeFor(mine.score, theirs?.score ?? 0, forfeit);
+  const suddenWin = s.sudden?.winner ? (s.sudden.winner === s.selfId ? "me" : "them") : null;
+  const outcome = outcomeFor(mine.score, theirs?.score ?? 0, forfeit, suddenWin);
   const xp = xpForMatch(mine, outcome);
   const [progress, setProgress] = useState<{ before: TopicProgress; after: TopicProgress } | null>(null);
   const [asked, setAsked] = useState(false);
@@ -88,6 +89,8 @@ export function Results({ session, s, code, mode }: { session: MatchSession; s: 
         <div className="mt-1 text-sm font-bold text-white/60">
           {topic.emoji} {topic.name}
           {forfeit && ` · ${opp?.name} left the match`}
+          {suddenWin && ` · ${suddenWin === "me" ? "won" : "lost"} on sudden death`}
+          {s.sudden && !s.sudden.winner && " · still tied after sudden death"}
         </div>
       </motion.div>
 

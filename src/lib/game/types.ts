@@ -55,9 +55,17 @@ export interface PlayerInfo {
   isBot?: boolean;
 }
 
+/** Power-ups, usable once each per match (per round of a quiz night), on hard questions only. */
+export type PowerId = "fifty" | "double" | "freeze";
+export const POWER_IDS: PowerId[] = ["fifty", "double", "freeze"];
+/** Freeze takes this much time off everyone else's clock. */
+export const FREEZE_MS = 3_000;
+
 export interface Answer {
   /** Chosen option index, or null for timeout. */
   choice: number | null;
+  /** Power-ups the player used on this question (filled in by the host at the reveal). */
+  powers?: PowerId[];
   /** Milliseconds from question shown to answer. */
   ms: number;
 }
@@ -78,6 +86,8 @@ export function isGameMode(v: unknown): v is GameMode {
 }
 
 export const TOTAL_ROUNDS = 7;
+/** At most this many sudden-death questions settle a tie for first place. */
+export const SUDDEN_ROUNDS = 3;
 export const QUESTION_MS = 10_000;
 /** Round title card shown before each question starts its timer. */
 export const INTRO_MS = 1_800;

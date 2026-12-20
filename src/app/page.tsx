@@ -158,7 +158,11 @@ export default function Home() {
           ))}
         </div>
         <p className="mt-1.5 text-center text-[11px] font-semibold text-white/45">
-          {difficulty === "mixed" ? "Starts easy, ends hard. The double-points question is hard." : `Every question is ${DIFFICULTY_LABEL[difficulty].toLowerCase()}. Bots play at the same level.`}
+          {difficulty === "mixed"
+            ? "Starts easy, ends hard. Power-ups 🌓 ✖️2 ❄️ unlock on the last two (hard) questions."
+            : difficulty === "hard"
+              ? "Every question is hard, and you get power-ups: 🌓 50:50, ✖️2 Double, ❄️ Freeze."
+              : `Every question is ${DIFFICULTY_LABEL[difficulty].toLowerCase()}. Bots play at the same level.`}
         </p>
       </section>
 

@@ -1,7 +1,7 @@
 import { TOPICS } from "../data/topics.ts";
 import type { Msg } from "./protocol.ts";
 import type { Transport } from "../realtime/transport.ts";
-import { INTRO_MS, QUESTION_MS, type MatchDifficulty, type PlayerInfo, type Question } from "./types.ts";
+import { INTRO_MS, QUESTION_MS, TOTAL_ROUNDS, type MatchDifficulty, type PlayerInfo, type PowerId, type Question } from "./types.ts";
 
 export interface BotSkill {
   /** Probability of answering correctly. */
@@ -41,6 +41,43 @@ export function makeBotPlayer(random: () => number = Math.random): PlayerInfo {
   };
 }
 
+export interface BotPlan {
+  choice: number;
+  uses: { power: PowerId; atMs: number }[];
+}
+
+/**
+ * Decides a bot's answer and which power-ups it uses on a question. Bots use
+ * power-ups only on hard questions, now and then: 50:50 improves their odds,
+ * Double when they're going to get it right, Freeze at a random moment.
+ */
+export function planBotPowers(
+  q: Question,
+  round: number,
+  used: Set<PowerId>,
+  accuracy: number,
+  answerMs: number,
+  random: () => number,
+): BotPlan {
+  const wrong = q.options.map((_, i) => i).filter((i) => i !== q.answer);
+  let correct = random() < accuracy;
+  const uses: BotPlan["uses"] = [];
+  const canPower = q.difficulty === "hard" && round < TOTAL_ROUNDS;
+  // Powers go in before the answer, so they always land first.
+  const before = (frac: number) => Math.max(0, Math.round(answerMs * frac) - 100);
+  if (canPower) {
+    if (!used.has("fifty") && random() < 0.3) {
+      uses.push({ power: "fifty", atMs: before(0.3) });
+      if (!correct) correct = random() < 0.5; // two options left
+    }
+    if (!used.has("freeze") && random() < 0.3) uses.push({ power: "freeze", atMs: before(0.5) });
+    if (!used.has("double") && correct && round !== TOTAL_ROUNDS - 1 && random() < 0.4) {
+      uses.push({ power: "double", atMs: before(0.7) });
+    }
+  }
+  return { choice: correct ? q.answer : wrong[Math.floor(random() * wrong.length)], uses };
+}
+
 /**
  * A simulated guest on the other end of a loopback transport. It speaks the same
  * protocol as a real player, so Play vs Bot exercises the full multiplayer flow.
@@ -53,6 +90,7 @@ export function runBot(
 ): () => void {
   let questions: Question[] = [];
   let matchId: string | null = null;
+  let used = new Set<PowerId>();
   const timers = new Set<ReturnType<typeof setTimeout>>();
   const send = (m: Record<string, unknown>) => transport.send({ ...m, from: player.id } as Msg);
 
@@ -65,22 +103,31 @@ export function runBot(
       case "start":
         matchId = m.matchId;
         questions = m.questions;
+        used = new Set();
         timers.forEach(clearTimeout);
         timers.clear();
+        break;
+      case "sudden":
+        if (m.matchId === matchId) questions = [...questions.slice(0, m.round), m.question];
         break;
       case "round": {
         if (m.matchId !== matchId) break;
         const q = questions[m.round];
         if (!q) break;
-        const ms = Math.min(QUESTION_MS - 300, skill.minMs + random() * (skill.maxMs - skill.minMs));
-        const correct = random() < skill.accuracy;
-        const wrong = [0, 1, 2, 3].filter((i) => i !== q.answer && i < q.options.length);
-        const choice = correct ? q.answer : wrong[Math.floor(random() * wrong.length)];
-        const id = setTimeout(() => {
-          timers.delete(id);
-          send({ t: "answer", matchId, round: m.round, answer: { choice, ms: Math.round(ms) } });
-        }, INTRO_MS + ms);
-        timers.add(id);
+        const ms = Math.round(Math.min(QUESTION_MS - 300, skill.minMs + random() * (skill.maxMs - skill.minMs)));
+        const plan = planBotPowers(q, m.round, used, skill.accuracy, ms, random);
+        const at = (delay: number, fn: () => void) => {
+          const id = setTimeout(() => {
+            timers.delete(id);
+            fn();
+          }, INTRO_MS + delay);
+          timers.add(id);
+        };
+        for (const u of plan.uses) {
+          used.add(u.power);
+          at(u.atMs, () => send({ t: "power", matchId, round: m.round, power: u.power, atMs: u.atMs }));
+        }
+        at(ms, () => send({ t: "answer", matchId, round: m.round, answer: { choice: plan.choice, ms } }));
         break;
       }
     }

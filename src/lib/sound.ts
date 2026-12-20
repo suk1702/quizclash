@@ -64,6 +64,14 @@ export const sfx = {
   tick(urgent = false) {
     tone(urgent ? 1320 : 980, 0, 0.05, "square", urgent ? 0.07 : 0.04);
   },
+  power() {
+    tone(520, 0, 0.08, "sine", 0.14);
+    tone(780, 0.06, 0.08, "sine", 0.14);
+    tone(1170, 0.12, 0.14, "sine", 0.12);
+  },
+  freeze() {
+    tone(1800, 0, 0.25, "sine", 0.08, 900);
+  },
   tap() {
     tone(620, 0, 0.07, "triangle", 0.12);
   },

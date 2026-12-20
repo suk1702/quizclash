@@ -13,11 +13,31 @@ export function isDoubleRound(round: number): boolean {
  * second. Wrong answers or timeouts score 0. The final round counts double.
  */
 export function pointsFor(answer: Answer | undefined, question: Question, round: number): number {
+  // Sudden-death questions (after round 7) only decide a tie; they score nothing.
+  if (round >= TOTAL_ROUNDS) return 0;
   if (!answer || answer.choice === null || answer.choice !== question.answer) return 0;
   if (answer.ms > QUESTION_MS) return 0;
   const secondsStarted = Math.max(1, Math.ceil(answer.ms / 1000));
   const base = Math.min(MAX_POINTS, Math.max(MIN_POINTS, MAX_POINTS + 1 - secondsStarted));
-  return isDoubleRound(round) ? base * 2 : base;
+  const doubled = isDoubleRound(round) || answer.powers?.includes("double");
+  return doubled ? base * 2 : base;
+}
+
+/**
+ * Sudden death: the fastest correct answer on the first question anyone gets
+ * right wins. Returns null if nobody wins (shared win).
+ */
+export function suddenWinner(history: RoundAnswers[], questions: Question[], tied: string[]): string | null {
+  for (let i = TOTAL_ROUNDS; i < history.length; i++) {
+    const q = questions[i];
+    if (!q || !history[i]) continue;
+    const right = tied
+      .map((id) => ({ id, a: history[i][id] }))
+      .filter((x) => x.a && x.a.choice === q.answer && x.a.ms <= QUESTION_MS)
+      .sort((a, b) => a.a.ms - b.a.ms);
+    if (right.length === 1 || (right.length > 1 && right[0].a.ms < right[1].a.ms)) return right[0].id;
+  }
+  return null;
 }
 
 export const MAX_MATCH_SCORE = MAX_POINTS * (TOTAL_ROUNDS - 1) + MAX_POINTS * 2;
@@ -25,7 +45,7 @@ export const MAX_MATCH_SCORE = MAX_POINTS * (TOTAL_ROUNDS - 1) + MAX_POINTS * 2;
 export type RoundAnswers = Record<string, Answer>;
 
 export function totalScore(playerId: string, history: RoundAnswers[], questions: Question[]): number {
-  return history.reduce((sum, round, i) => sum + (questions[i] ? pointsFor(round[playerId], questions[i], i) : 0), 0);
+  return history.reduce((sum, round, i) => sum + (questions[i] && round ? pointsFor(round[playerId], questions[i], i) : 0), 0);
 }
 
 export interface PlayerStats {
@@ -39,8 +59,9 @@ export interface PlayerStats {
 export function playerStats(playerId: string, history: RoundAnswers[], questions: Question[]): PlayerStats {
   let correct = 0;
   let fastestMs: number | null = null;
-  history.forEach((round, i) => {
-    const a = round[playerId];
+  const main = history.slice(0, TOTAL_ROUNDS);
+  main.forEach((round, i) => {
+    const a = round?.[playerId];
     const q = questions[i];
     if (!q || !a) return;
     if (a.choice !== null && a.choice === q.answer) {
@@ -48,7 +69,7 @@ export function playerStats(playerId: string, history: RoundAnswers[], questions
       if (fastestMs === null || a.ms < fastestMs) fastestMs = a.ms;
     }
   });
-  const answered = history.length;
+  const answered = main.length;
   return {
     score: totalScore(playerId, history, questions),
     correct,
@@ -60,10 +81,18 @@ export function playerStats(playerId: string, history: RoundAnswers[], questions
 
 export type Outcome = "win" | "loss" | "draw";
 
-export function outcomeFor(myScore: number, theirScore: number, forfeitedByOpponent = false): Outcome {
+/** `suddenWin`: who won the sudden-death tie-break, if one was played and won. */
+export function outcomeFor(
+  myScore: number,
+  theirScore: number,
+  forfeitedByOpponent = false,
+  suddenWin?: "me" | "them" | null,
+): Outcome {
   if (forfeitedByOpponent) return "win";
   if (myScore > theirScore) return "win";
   if (myScore < theirScore) return "loss";
+  if (suddenWin === "me") return "win";
+  if (suddenWin === "them") return "loss";
   return "draw";
 }
 

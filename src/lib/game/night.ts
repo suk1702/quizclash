@@ -58,3 +58,11 @@ export function xpForSet(stats: PlayerStats, rank: number, playerCount: number):
   const perfect = stats.answered === TOTAL_ROUNDS && stats.correct === TOTAL_ROUNDS ? 50 : 0;
   return stats.score + 20 + bonus + perfect;
 }
+
+/** Applies a sudden-death result: the winner takes 1st alone, the other tied players drop to 2nd. */
+export function applySudden(rows: Standing[], sudden: { players: string[]; winner: string | null } | null): Standing[] {
+  if (!sudden?.winner) return rows;
+  return rows
+    .map((r) => (r.rank === 0 && r.player.id !== sudden.winner ? { ...r, rank: 1 } : r))
+    .sort((a, b) => a.rank - b.rank);
+}

@@ -1,4 +1,4 @@
-import type { Answer, GameMode, MatchDifficulty, PlayerInfo, Question, Role } from "./types.ts";
+import type { Answer, GameMode, MatchDifficulty, PlayerInfo, PowerId, Question, Role } from "./types.ts";
 
 /** Every message carries the sender's player id in `from`. Optional `to` targets one peer. */
 interface Base {
@@ -33,10 +33,20 @@ export type Msg = Base &
     | { t: "round"; matchId: string; round: number }
     | { t: "answer"; matchId: string; round: number; answer: Answer }
     | { t: "reveal"; matchId: string; round: number; answers: Record<string, Answer> }
-    | { t: "end"; matchId: string }
+    /** A player used a power-up. `atMs` is time since the question started, on their clock. */
+    | { t: "power"; matchId: string; round: number; power: PowerId; atMs: number }
+    /** Host -> all: the game ended in a tie for first, so `players` play sudden-death question `round`. */
+    | { t: "sudden"; matchId: string; round: number; question: Question; players: string[] }
+    | { t: "end"; matchId: string; sudden?: SuddenResult | null }
     | { t: "rematch" }
     | { t: "bye" }
   );
+
+/** Outcome of a sudden-death tie-break: who was tied, and who won it (null = shared win). */
+export interface SuddenResult {
+  players: string[];
+  winner: string | null;
+}
 
 export type MsgOf<T extends Msg["t"]> = Extract<Msg, { t: T }>;
 
