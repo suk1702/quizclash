@@ -12,12 +12,15 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { STARTER_QUESTIONS } from "../src/lib/data/questions.ts";
 import type { Difficulty } from "../src/lib/game/types.ts";
 
-const CATEGORIES: Record<string, number> = {
+/** Topic -> Open Trivia DB category, or several (the first is the main one). */
+const CATEGORIES: Record<string, number | number[]> = {
   movies: 11, // Entertainment: Film
   geography: 22,
-  science: 17, // Science & Nature
+  // Science & Nature, Computers, Mathematics, Gadgets
+  science: [17, 18, 19, 30],
   "pop-music": 12, // Entertainment: Music
-  general: 9, // General Knowledge
+  // General Knowledge, Books, Mythology, Art, Vehicles, Board Games
+  general: [9, 10, 20, 25, 28],
   history: 23,
   sports: 21,
   animals: 27,
@@ -150,25 +153,31 @@ mkdirSync(new URL("../src/lib/data/opentdb/", import.meta.url), { recursive: tru
 if (saveDir) mkdirSync(saveDir, { recursive: true });
 const summary: string[] = [];
 
-for (const [topic, category] of Object.entries(CATEGORIES)) {
+for (const [topic, cats] of Object.entries(CATEGORIES)) {
   if (only && !only.includes(topic)) continue;
   const seenPrompts = new Set(STARTER_QUESTIONS.filter((q) => q.topicId === topic).map((q) => norm(q.prompt)));
   let raw: RawQuestion[] = [];
-  for (const d of DIFFICULTIES) {
-    let part: RawQuestion[];
-    if (fromDir) {
-      try {
-        part = JSON.parse(readFileSync(`${fromDir}/${topic}-${d}.json`, "utf8"));
-      } catch {
-        console.warn(`  (no ${topic}-${d}.json in ${fromDir}; skipping)`);
-        part = [];
+  const categories = Array.isArray(cats) ? cats : [cats];
+  for (const [ci, category] of categories.entries()) {
+    for (const d of DIFFICULTIES) {
+      // The main category keeps the original file name; extra ones are <topic>-c<id>-<difficulty>.json.
+      const file = ci === 0 ? `${topic}-${d}.json` : `${topic}-c${category}-${d}.json`;
+      let part: RawQuestion[] | null = null;
+      if (fromDir) {
+        try {
+          part = JSON.parse(readFileSync(`${fromDir}/${file}`, "utf8"));
+        } catch {
+          console.warn(`  (no ${file} in ${fromDir}; downloading it)`);
+        }
       }
-    } else {
-      console.log(`Downloading ${topic} (${d})…`);
-      part = await download(category, d);
-      if (saveDir) writeFileSync(`${saveDir}/${topic}-${d}.json`, JSON.stringify(part));
+      if (!part) {
+        console.log(`Downloading ${topic} category ${category} (${d})…`);
+        part = await download(category, d);
+        const keep = saveDir ?? fromDir;
+        if (keep) writeFileSync(`${keep}/${file}`, JSON.stringify(part));
+      }
+      raw = raw.concat(part);
     }
-    raw = raw.concat(part);
   }
   const { out, dropped } = clean(topic, raw, seenPrompts);
   out.sort((a, b) => a[0].localeCompare(b[0]));
