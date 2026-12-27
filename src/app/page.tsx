@@ -151,7 +151,7 @@ export default function Home() {
       <section>
         <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-white/50">Difficulty</h2>
         <div className="grid grid-cols-4 gap-1 rounded-2xl bg-white/5 p-1 ring-1 ring-white/10" role="radiogroup" aria-label="Difficulty">
-          {MATCH_DIFFICULTIES.map((d) => (
+          {MATCH_DIFFICULTIES.filter((d) => d !== "negative").map((d) => (
             <button
               key={d}
               role="radio"
@@ -163,8 +163,27 @@ export default function Home() {
             </button>
           ))}
         </div>
+        <button
+          role="radio"
+          aria-checked={difficulty === "negative"}
+          onClick={() => pickDifficulty("negative")}
+          className={`mt-2 flex w-full items-center gap-3 rounded-2xl p-3 text-left ring-1 transition ${
+            difficulty === "negative" ? "bg-rose-400 text-ink ring-rose-200" : "bg-white/5 text-white ring-white/10 hover:bg-white/10"
+          }`}
+        >
+          <span className="text-2xl">➖</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-black">Negative points mode</span>
+            <span className={`block text-[11px] font-semibold ${difficulty === "negative" ? "text-ink/70" : "text-white/50"}`}>
+              Wrong answers cost 10. Pass if you&apos;re not sure. Medium &amp; hard questions only.
+            </span>
+          </span>
+          {difficulty === "negative" && <span className="grid size-6 place-items-center rounded-full bg-ink text-xs text-white">✓</span>}
+        </button>
         <p className="mt-1.5 text-center text-[11px] font-semibold text-white/45">
-          {difficulty === "mixed"
+          {difficulty === "negative"
+            ? "Rounds 1–3 medium, 4–7 hard. Wrong = −10 (−20 on the double round), pass or timeout = 0. Power-ups on the hard questions."
+            : difficulty === "mixed"
             ? "Starts easy, ends hard. Power-ups 🌓 ✖️2 ❄️ unlock on the last two (hard) questions."
             : difficulty === "hard"
               ? "Every question is hard, and you get power-ups: 🌓 50:50, ✖️2 Double, ❄️ Freeze."

@@ -17,6 +17,7 @@ import {
   REVEAL_MS,
   SUDDEN_ROUNDS,
   TOTAL_ROUNDS,
+  WRONG_PENALTY,
   type Answer,
   type GameMode,
   type MatchDifficulty,
@@ -111,7 +112,8 @@ export function buildMatchQuestions(
   random: () => number = Math.random,
   mix?: TagMix,
 ): Question[] {
-  return pickMatchQuestions(pool, difficulty, seen, random, mix).map((q) => shuffleOptions(q, random));
+  const penalty = difficulty === "negative" ? WRONG_PENALTY : undefined;
+  return pickMatchQuestions(pool, difficulty, seen, random, mix).map((q) => ({ ...shuffleOptions(q, random), ...(penalty ? { penalty } : {}) }));
 }
 
 /**
@@ -262,6 +264,17 @@ export class MatchSession {
     if (choice !== null && elapsed > limit) choice = null; // frozen out
     const ms = choice === null ? limit : Math.round(Math.min(limit, Math.max(0, elapsed)));
     this.broadcast({ t: "answer", matchId: s.matchId, round: s.round, answer: { choice, ms } });
+  }
+
+  /** Negative points: skip the question for 0 points (recorded with the real time, unlike a timeout). */
+  pass() {
+    const s = this.state;
+    if (s.phase !== "playing" || s.revealed || !s.matchId || s.pending[s.selfId]) return;
+    if (!this.answersThisRound(s.selfId)) return;
+    const elapsed = this.now() - s.roundStartAt;
+    const limit = timeLimitFor(s.selfId, s.powerLog);
+    if (elapsed < 0 || elapsed >= limit) return;
+    this.broadcast({ t: "answer", matchId: s.matchId, round: s.round, answer: { choice: null, ms: Math.round(elapsed) } });
   }
 
   /** Use a power-up on the current (hard) question, before answering it. */

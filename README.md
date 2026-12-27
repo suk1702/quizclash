@@ -28,6 +28,7 @@ Tip: to try the friend flow locally, click **Challenge a Friend** and open the i
 
 - Pick a **difficulty**: Easy, Medium, Hard or **Mixed** (rounds 1–2 easy, 3–5 medium, 6–7 hard). In Play vs Bot, the bot gets better at higher difficulties.
 - **No repeats:** the game remembers which questions you've seen (in the browser, and in Supabase when online). You won't get a question again until you've seen every question for that topic and difficulty; after that, the ones you saw longest ago come back first. In friend matches, the host picks questions neither player has seen.
+- **➖ Negative points mode** (its own option under Difficulty): rounds 1–3 medium, 4–7 hard, no easy questions. A wrong answer costs **10 points** (20 on the double-points round or with Double); tap **Pass** (or let the timer run out) for 0. Bots pass when they're unsure. Scores can go below zero, but XP never does.
 - 7 rounds, 10 seconds per question. **Round 7 is DOUBLE POINTS.**
 - Correct answer within 1s = **20 pts**, then −1 per second started, down to **11 pts** in the 10th second. Wrong or timeout = 0. Max score is 160.
 - Both players see each other's live score bars. After both answer (or time runs out), the correct answer is highlighted along with both players' picks.
@@ -38,7 +39,7 @@ Tip: to try the friend flow locally, click **Challenge a Friend** and open the i
 - **📸 Picture Quiz:** every match has 2 flags, 2 logos, 2 landmark photos and 1 emoji puzzle. Pictures never show the answer (no brand names in logos, no country names in flags, file names are hashes). **Movies** also includes Bollywood emoji puzzles ("Which Bollywood film is this? 🚂🌻💑").
 - **Topics:** Movies, Geography, Science, Pop Music, 📸 Picture Quiz, General Knowledge, Food & Drink, History, Sports and Animals. Sports skips questions about one country's leagues (NFL, NHL, NBA, baseball) so it stays global.
 - **🏆 Friends & history** (link on the home screen): a leaderboard of everyone you've played with (wins, win rate, accuracy, fastest answer; overall or per topic) and a list of your past games. Every player saves their own copy of each game; online you can read the games of anyone who shares a game with you, so strangers can't see yours. Bot practice shows in your history but not on the leaderboard.
-- **🎖️ Badges:** 16 achievements (First Win, Friendly Fire, Quiz Night Champ, Perfectionist, On Fire, Lightning, Clutch, Big Brain, Power Player, Hat-trick, Social Butterfly, Explorer, Regular, Veteran, Trivia Buff, Grandmaster). They're worked out from your saved games and topic levels, pop up on the results screen when unlocked, and are listed under Friends & history → Badges.
+- **🎖️ Badges:** 17 achievements (First Win, Friendly Fire, Quiz Night Champ, Perfectionist, On Fire, Lightning, Clutch, Big Brain, Daredevil, Power Player, Hat-trick, Social Butterfly, Explorer, Regular, Veteran, Trivia Buff, Grandmaster). They're worked out from your saved games and topic levels, pop up on the results screen when unlocked, and are listed under Friends & history → Badges.
 - Levels: L2 at 100 XP, L5 at 1,000, L10 at 4,500. Titles: Rookie (1) → Curious Mind → Quiz Kid → Know-It-Some → **Trivia Buff (5)** → Fact Hunter → Brainiac → Scholar → Mastermind → **Grandmaster (10)** → Living Legend (15) → The Oracle (20).
 
 ### Quiz night (3–6 players)

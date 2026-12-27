@@ -5,7 +5,7 @@ import { TAG_LABEL, getTopic } from "@/lib/data/topics";
 import { playerColor } from "@/lib/colors";
 import { standings } from "@/lib/game/night";
 import type { MatchSession, MatchState } from "@/lib/game/session";
-import { isDoubleRound, pointsFor, suddenWinner, totalScore } from "@/lib/game/scoring";
+import { hasPowerUps, isDoubleRound, pointsFor, suddenWinner, totalScore } from "@/lib/game/scoring";
 import { fiftyHidden, timeLimitFor } from "@/lib/game/powers";
 import { QUESTION_MS, SUDDEN_ROUNDS, TOTAL_ROUNDS } from "@/lib/game/types";
 import { sfx } from "@/lib/sound";
@@ -47,7 +47,9 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
   const suddenNames = (s.sudden?.players ?? []).map((id) => s.players.find((p) => p.id === id)?.name ?? "?");
   const usedFifty = s.powerLog.some((u) => u.from === s.selfId && u.power === "fifty");
   const hidden = q && usedFifty && !s.revealed ? fiftyHidden(q, s.selfId) : [];
-  const powersOn = !sudden && playing && (s.difficulty === "hard" || s.difficulty === "mixed");
+  const powersOn = !sudden && playing && hasPowerUps(s.difficulty);
+  // Negative points: wrong answers cost points, so you can pass instead.
+  const negative = Boolean(q?.penalty) && !sudden;
   const myPick = s.pending[s.selfId];
   const oppPick = opp ? s.pending[opp.id] : undefined;
   const myScore = totalScore(s.selfId, s.history, s.questions);
@@ -110,7 +112,8 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
     else if (myPick) status = "Locked in…";
     else if (!intro) status = "Fastest correct answer wins!";
   } else if (s.revealed) {
-    status = myPick?.choice === null ? "Time's up!" : myPoints > 0 ? "Correct!" : "Not quite!";
+    const passed = myPick?.choice === null && myPick.ms < limit - 300;
+    status = passed ? "Passed" : myPick?.choice === null ? "Time's up!" : myPoints > 0 ? "Correct!" : "Not quite!";
   } else if (night) {
     if (myPick && answeredOthers < othersActive.length) status = `Waiting for ${othersActive.length - answeredOthers} more…`;
     else if (!myPick && answeredOthers > 0 && !intro) status = `${answeredOthers} of ${othersActive.length} answered`;
@@ -237,6 +240,25 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
             })}
           </div>
 
+          {negative && playing && !s.revealed && (
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                disabled={intro || Boolean(myPick) || remaining <= 0}
+                onClick={() => {
+                  sfx.tap();
+                  session.pass();
+                }}
+                className="shrink-0 rounded-2xl bg-white/10 px-5 py-2.5 text-sm font-black ring-1 ring-white/20 transition hover:bg-white/20 disabled:opacity-40"
+              >
+                ⏭️ Pass
+              </button>
+              <div className="text-xs font-semibold text-white/55">
+                Wrong answers cost <span className="font-black text-rose-300">−{q.penalty! * (double ? 2 : 1)}</span>. Not sure? Pass for 0.
+              </div>
+            </div>
+          )}
+
           {powersOn && (
             <PowerBar session={session} s={s} canAct={!intro && !myPick && !s.revealed && remaining > 0} />
           )}
@@ -250,19 +272,25 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
                   className={`text-center font-black ${
-                    s.revealed ? (myPoints > 0 ? "text-green-400" : "text-red-400") : "animate-pulse-soft text-white/70"
+                    s.revealed
+                      ? myPoints > 0
+                        ? "text-green-400"
+                        : myPoints === 0 && myPick?.choice === null && negative
+                          ? "text-white/70"
+                          : "text-red-400"
+                      : "animate-pulse-soft text-white/70"
                   } text-lg`}
                 >
                   {status}
                   {s.revealed && night && !sudden && (
                     <span className="ml-3 text-sm font-bold text-white/70">
-                      You <span className="text-me">+{myPoints}</span>
+                      You <span className="text-me">{signed(myPoints)}</span>
                     </span>
                   )}
                   {s.revealed && !night && !sudden && (
                     <span className="ml-3 text-sm font-bold text-white/70">
-                      You <span className="text-me">+{myPoints}</span> · {opp?.name ?? "Opp"}{" "}
-                      <span className="text-opp">+{oppPoints}</span>
+                      You <span className="text-me">{signed(myPoints)}</span> · {opp?.name ?? "Opp"}{" "}
+                      <span className="text-opp">{signed(oppPoints)}</span>
                     </span>
                   )}
                 </motion.div>
@@ -273,4 +301,9 @@ export function Playfield({ session, s }: { session: MatchSession; s: MatchState
       </AnimatePresence>
     </div>
   );
+}
+
+/** +12, −10 or 0. */
+function signed(n: number): string {
+  return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0";
 }

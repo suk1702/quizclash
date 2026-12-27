@@ -1,14 +1,20 @@
 export type Difficulty = "easy" | "medium" | "hard";
-/** What a match is played at: one difficulty for every round, or a ramp. */
-export type MatchDifficulty = Difficulty | "mixed";
+/**
+ * What a match is played at: one difficulty for every round, a ramp, or the
+ * negative-points mode (medium then hard questions; wrong answers cost points).
+ */
+export type MatchDifficulty = Difficulty | "mixed" | "negative";
 export const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];
-export const MATCH_DIFFICULTIES: MatchDifficulty[] = ["easy", "medium", "hard", "mixed"];
+export const MATCH_DIFFICULTIES: MatchDifficulty[] = ["easy", "medium", "hard", "mixed", "negative"];
+/** Points lost for a wrong answer in negative-points mode (doubled on the double round). */
+export const WRONG_PENALTY = 10;
 
 export const DIFFICULTY_LABEL: Record<MatchDifficulty, string> = {
   easy: "Easy",
   medium: "Medium",
   hard: "Hard",
   mixed: "Mixed",
+  negative: "Negative points",
 };
 
 export function isMatchDifficulty(v: unknown): v is MatchDifficulty {
@@ -28,6 +34,8 @@ export interface Question {
   answer: number;
   /** Picture shown above the options (Picture Quiz, emoji puzzles). */
   media?: QuestionMedia;
+  /** Negative-points matches: points lost for a wrong answer (set by the host when building the match). */
+  penalty?: number;
 }
 
 export type QuestionMedia =

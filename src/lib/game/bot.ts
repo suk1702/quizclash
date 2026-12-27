@@ -25,6 +25,7 @@ export const BOT_FOR_DIFFICULTY: Record<MatchDifficulty, BotSkill> = {
   medium: BOT_SKILLS.normal,
   hard: BOT_SKILLS.hard,
   mixed: BOT_SKILLS.normal,
+  negative: BOT_SKILLS.normal,
 };
 
 const BOT_NAMES = ["Quizzy", "Botticelli", "Captain Trivia", "Factotron", "Professor Byte", "Brainbot"];
@@ -42,7 +43,8 @@ export function makeBotPlayer(random: () => number = Math.random): PlayerInfo {
 }
 
 export interface BotPlan {
-  choice: number;
+  /** null = pass (negative-points matches, when the bot isn't sure). */
+  choice: number | null;
   uses: { power: PowerId; atMs: number }[];
 }
 
@@ -75,6 +77,8 @@ export function planBotPowers(
       uses.push({ power: "double", atMs: before(0.7) });
     }
   }
+  // Negative points: a bot that doesn't know usually passes rather than guess.
+  if (!correct && q.penalty && random() < 0.6) return { choice: null, uses: uses.filter((u) => u.power !== "double") };
   return { choice: correct ? q.answer : wrong[Math.floor(random() * wrong.length)], uses };
 }
 

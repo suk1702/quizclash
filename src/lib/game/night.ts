@@ -56,7 +56,7 @@ export function xpForSet(stats: PlayerStats, rank: number, playerCount: number):
   const last = playerCount > 1 && rank === playerCount - 1;
   const bonus = last && rank > 0 ? 0 : (PLACE_BONUS[rank] ?? 0);
   const perfect = stats.answered === TOTAL_ROUNDS && stats.correct === TOTAL_ROUNDS ? 50 : 0;
-  return stats.score + 20 + bonus + perfect;
+  return Math.max(0, stats.score) + 20 + bonus + perfect;
 }
 
 /** Applies a sudden-death result: the winner takes 1st alone, the other tied players drop to 2nd. */

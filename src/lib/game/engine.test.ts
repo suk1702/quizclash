@@ -659,3 +659,42 @@ test("badges: earned from your own games and topic levels", () => {
   }
   for (const id of ["night-champ", "regular", "grandmaster"]) assert.ok(!got.has(id), id);
 });
+
+// ---- negative points ----
+
+test("negative points: wrong costs 10 (20 doubled), pass/timeout 0, right scores as usual", () => {
+  const nq: Question = { ...q, penalty: 10 };
+  assert.equal(pointsFor({ choice: 1, ms: 500 }, nq, 0), -10);
+  assert.equal(pointsFor({ choice: 1, ms: 500 }, nq, 6), -20, "double round doubles the penalty");
+  assert.equal(pointsFor({ choice: 1, ms: 500, powers: ["double"] }, nq, 2), -20, "so does Double");
+  assert.equal(pointsFor({ choice: null, ms: 1200 }, nq, 0), 0, "pass");
+  assert.equal(pointsFor({ choice: null, ms: 10000 }, nq, 0), 0, "timeout");
+  assert.equal(pointsFor({ choice: 2, ms: 500 }, nq, 0), 20);
+  assert.equal(pointsFor({ choice: 1, ms: 500 }, nq, 7), 0, "sudden death scores nothing");
+  assert.equal(pointsFor({ choice: 1, ms: 500 }, q, 0), 0, "no penalty outside the mode");
+  assert.equal(xpForMatch({ score: -40, correct: 0, answered: 7, accuracy: 0, fastestMs: null }, "loss"), 20, "XP never goes negative");
+});
+
+test("negative points: medium then hard questions, all carrying the penalty", () => {
+  const pool: Question[] = [];
+  for (const d of ["easy", "medium", "hard"] as const)
+    for (let i = 0; i < 10; i++) pool.push({ ...q, id: `${d}${i}`, difficulty: d, prompt: `${d} ${i}` });
+  const built = buildMatchQuestions(pool, "negative");
+  assert.deepEqual(built.map((b) => b.difficulty), ["medium", "medium", "medium", "hard", "hard", "hard", "hard"]);
+  assert.ok(built.every((b) => b.penalty === 10));
+  assert.ok(buildMatchQuestions(pool, "hard").every((b) => b.penalty === undefined));
+});
+
+test("negative points: an unsure bot usually passes instead of guessing", () => {
+  const hq: Question = { ...q, difficulty: "medium", penalty: 10 };
+  let passes = 0;
+  let wrong = 0;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 400; i++) {
+    const plan = planBotPowers(hq, 1, new Set(), 0.5, 3000, rnd);
+    if (plan.choice === null) passes++;
+    else if (plan.choice !== hq.answer) wrong++;
+  }
+  assert.ok(passes > 80 && passes > wrong, `passes ${passes}, wrong ${wrong}`);
+});

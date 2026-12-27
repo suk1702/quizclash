@@ -69,6 +69,7 @@ export function Lobby({ session, s, code }: { session: MatchSession; s: MatchSta
         <div className="mt-2 inline-block rounded-full bg-ink/80 px-3 py-0.5 text-xs font-black uppercase tracking-wider text-white">
           {DIFFICULTY_LABEL[s.difficulty]}
           {s.difficulty === "mixed" && " · easy → hard"}
+          {s.difficulty === "negative" && " · wrong = −10"}
         </div>
         <div className="mt-1 text-sm font-bold opacity-75">7 rounds · 10s each · final round double points</div>
       </div>
@@ -162,6 +163,7 @@ function NightLobby({ session, s, invite }: { session: MatchSession; s: MatchSta
         <div className="mt-2 inline-block rounded-full bg-ink/80 px-3 py-0.5 text-xs font-black uppercase tracking-wider text-white">
           {DIFFICULTY_LABEL[s.difficulty]}
           {s.difficulty === "mixed" && " · easy → hard"}
+          {s.difficulty === "negative" && " · wrong = −10"}
         </div>
         <div className="mt-1 text-sm font-bold opacity-80">
           {TOTAL_ROUNDS} questions a round · players take turns picking the topic · biggest total wins

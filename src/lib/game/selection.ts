@@ -7,8 +7,13 @@ export type SeenMap = Record<string, number>;
 /** "Mixed" ramps up: rounds 1-2 easy, 3-5 medium, 6-7 hard (round 7 is the double-points round). */
 export const MIXED_PLAN: Difficulty[] = ["easy", "easy", "medium", "medium", "medium", "hard", "hard"];
 
+/** Negative points: no easy questions. Rounds 1–3 medium, 4–7 hard. */
+export const NEGATIVE_PLAN: Difficulty[] = ["medium", "medium", "medium", "hard", "hard", "hard", "hard"];
+
 export function roundPlan(difficulty: MatchDifficulty): Difficulty[] {
-  return difficulty === "mixed" ? MIXED_PLAN : Array.from({ length: TOTAL_ROUNDS }, () => difficulty);
+  if (difficulty === "mixed") return MIXED_PLAN;
+  if (difficulty === "negative") return NEGATIVE_PLAN;
+  return Array.from({ length: TOTAL_ROUNDS }, () => difficulty);
 }
 
 const FALLBACK: Record<Difficulty, Difficulty[]> = {

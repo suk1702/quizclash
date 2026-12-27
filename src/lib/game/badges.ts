@@ -21,6 +21,7 @@ export const BADGES: BadgeDef[] = [
   { id: "lightning", emoji: "⚡", name: "Lightning", how: "Answer correctly in under 1 second" },
   { id: "clutch", emoji: "☠️", name: "Clutch", how: "Win on sudden death" },
   { id: "big-brain", emoji: "🧠", name: "Big Brain", how: "Win a game on Hard" },
+  { id: "daredevil", emoji: "➖", name: "Daredevil", how: "Win a negative-points game" },
   { id: "power-player", emoji: "🧪", name: "Power Player", how: "Use all 3 power-ups in one game" },
   { id: "hat-trick", emoji: "🎩", name: "Hat-trick", how: "Win 3 games in a row" },
   { id: "social", emoji: "🤝", name: "Social Butterfly", how: "Play with 3 different friends" },
@@ -67,6 +68,7 @@ export function badgeStatus(records: GameRecord[], xpByTopic: Record<string, num
     lightning: games.some((r) => (me(r)?.fastestMs ?? Infinity) < 1000),
     clutch: games.some((r) => r.sudden && won(r)),
     "big-brain": games.some((r) => r.difficulty === "hard" && won(r)),
+    daredevil: games.some((r) => r.difficulty === "negative" && won(r)),
     // One of each power-up per game (per round on quiz nights), so 3 in a duel means all three.
     "power-player": games.some((r) => r.mode !== "night" && (me(r)?.powers ?? 0) >= 3),
     "hat-trick": bestRun >= 3,
