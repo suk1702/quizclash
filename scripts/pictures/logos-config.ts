@@ -18,6 +18,7 @@ export const LOGO_EASY: L[] = [
   ["adidas", "Adidas", "fashion"], ["puma", "Puma", "fashion"], ["jordan", "Air Jordan", "fashion"], ["audi", "Audi", "cars"],
   ["toyota", "Toyota", "cars"], ["volkswagen", "Volkswagen", "cars"], ["ferrari", "Ferrari", "cars"], ["honda", "Honda", "cars"],
   ["mastercard", "Mastercard", "finance"], ["bitcoin", "Bitcoin", "finance"], ["paypal", "PayPal", "finance"], ["shell", "Shell", "retail"],
+  ["x", "X (Twitter)", "apps"], ["googleplay", "Google Play", "apps"], ["googledocs", "Google Docs", "apps"], ["youtubeshorts", "YouTube Shorts", "apps"],
 ];
 
 export const LOGO_MEDIUM: L[] = [
@@ -38,6 +39,7 @@ export const LOGO_MEDIUM: L[] = [
   ["lufthansa", "Lufthansa", "airlines"], ["turkishairlines", "Turkish Airlines", "airlines"], ["qantas", "Qantas", "airlines"],
   ["target", "Target", "retail"], ["shopify", "Shopify", "retail"], ["etsy", "Etsy", "retail"], ["hsbc", "HSBC", "finance"],
   ["binance", "Binance", "finance"], ["ethereum", "Ethereum", "finance"],
+  ["googlecalendar", "Google Calendar", "apps"], ["googletranslate", "Google Translate", "apps"], ["googlephotos", "Google Photos", "apps"], ["googlesheets", "Google Sheets", "apps"], ["googleearth", "Google Earth", "apps"], ["googleassistant", "Google Assistant", "apps"], ["youtubemusic", "YouTube Music", "apps"], ["applepodcasts", "Apple Podcasts", "apps"], ["icloud", "iCloud", "tech"], ["meta", "Meta", "tech"], ["oneplus", "OnePlus", "tech"], ["audible", "Audible", "apps"], ["viber", "Viber", "apps"], ["ubisoft", "Ubisoft", "games"], ["yamahacorporation", "Yamaha", "cars"], ["aircanada", "Air Canada", "airlines"],
 ];
 
 export const LOGO_HARD: L[] = [
@@ -55,16 +57,17 @@ export const LOGO_HARD: L[] = [
   ["dacia", "Dacia", "cars"], ["bugatti", "Bugatti", "cars"], ["qatarairways", "Qatar Airways", "airlines"], ["ryanair", "Ryanair", "airlines"],
   ["americanairlines", "American Airlines", "airlines"], ["airfrance", "Air France", "airlines"], ["britishairways", "British Airways", "airlines"],
   ["singaporeairlines", "Singapore Airlines", "airlines"], ["boeing", "Boeing", "airlines"], ["carrefour", "Carrefour", "retail"],
+  ["spacex", "SpaceX", "tech"], ["unilever", "Unilever", "retail"], ["fitbit", "Fitbit", "tech"], ["cadillac", "Cadillac", "cars"], ["bentley", "Bentley", "cars"], ["riotgames", "Riot Games", "games"], ["valorant", "Valorant", "games"], ["steamdeck", "Steam Deck", "games"], ["strava", "Strava", "apps"], ["tidal", "Tidal", "apps"], ["qq", "QQ", "apps"], ["googlegemini", "Google Gemini", "tech"], ["claude", "Claude", "tech"], ["react", "React", "tech"], ["docker", "Docker", "tech"], ["raspberrypi", "Raspberry Pi", "tech"], ["blender", "Blender", "tech"], ["debian", "Debian", "tech"], ["fedora", "Fedora", "tech"], ["swift", "Swift", "tech"], ["deutschebank", "Deutsche Bank", "finance"], ["unitedairlines", "United Airlines", "airlines"], ["southwestairlines", "Southwest Airlines", "airlines"],
 ];
 
 /** Extra wrong-answer names per category (brands not used as pictures). */
 export const LOGO_EXTRA_NAMES: Record<LogoCat, string[]> = {
-  tech: ["Microsoft", "Samsung", "Intel", "Sony", "Dell", "IBM", "Oracle", "Lenovo", "Xiaomi", "Cisco"],
-  apps: ["X (Twitter)", "LinkedIn", "Zoom", "Skype", "Slack", "Snapchat", "Uber", "Viber"],
+  tech: ["Xerox", "XING", "Microsoft", "Samsung", "Intel", "Sony", "Dell", "IBM", "Oracle", "Lenovo", "Xiaomi", "Cisco"],
+  apps: ["LinkedIn", "Zoom", "Skype", "Slack", "Snapchat", "Uber", "Viber"],
   cars: ["Mercedes-Benz", "BMW", "Ford", "Porsche", "Volvo", "Kia", "Nissan", "Jeep", "Fiat", "Peugeot", "Lexus", "Jaguar"],
   food: ["KFC", "Burger King", "Coca-Cola", "Pepsi", "Subway", "Domino's", "Pizza Hut", "Dunkin'", "Nestlé"],
   fashion: ["Reebok", "Asics", "Fila", "Lacoste", "Converse", "Vans", "Gucci", "Zara"],
-  airlines: ["Emirates", "Delta", "KLM", "Etihad", "Air India", "Cathay Pacific", "United Airlines", "Airbus"],
+  airlines: ["Emirates", "Delta", "KLM", "Etihad", "Air India", "Cathay Pacific", "Airbus"],
   finance: ["Visa", "American Express", "Citibank", "Coinbase", "Goldman Sachs", "Santander", "Venmo", "Cash App"],
   games: ["Nintendo", "Xbox", "Epic Games", "Ubisoft", "EA", "Capcom", "Valve"],
   travel: ["Hilton", "Skyscanner", "Trivago", "Hostelworld", "Agoda"],
@@ -90,4 +93,5 @@ export const LETTER_LOGOS: Record<string, string> = {
   kickstarter: "K", stripe: "S", revolut: "R", klarna: "K", westernunion: "W",
   seat: "S", facebook: "F", paypal: "P", pinterest: "P", bitcoin: "B", shopify: "S",
   marriott: "M", mazda: "M", unrealengine: "U", volkswagen: "V", acura: "A",
+  x: "X", spacex: "X", unilever: "U", valorant: "V", bentley: "B", fedora: "F",
 };
